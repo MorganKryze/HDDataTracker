@@ -1,4 +1,4 @@
-// Commande hddatatracker : le cœur, piloté en ligne de commande.
+// Command hddatatracker is the core, driven from the command line.
 package main
 
 import (
@@ -20,14 +20,14 @@ import (
 	"github.com/MorganKryze/HDDataTracker/internal/oserr"
 )
 
-// version est remplacée au build de release (-ldflags "-X main.version=..."), sans le « v » du tag.
-// L'initialisation doit rester une constante : le lieur écrit la valeur dans les données statiques
-// de la variable, qu'un appel de fonction écraserait au démarrage du paquet.
+// version is replaced at the release build (-ldflags "-X main.version=..."), without the tag's "v".
+// The initializer must stay a constant: the linker writes the value into the variable's static
+// data, which a function call would overwrite when the package starts.
 var version = "dev"
 
-// buildVersion renvoie la version affichée. Celle injectée au build l'emporte ; à défaut, celle que
-// la chaîne d'outils Go a inscrite dans le binaire (go install ...@v0.1.0, ou un build dans un
-// clone git) ; sinon « dev ».
+// buildVersion returns the version shown. The one stamped at build wins; failing that, the one the
+// Go toolchain wrote into the binary (go install ...@v0.1.0, or a build in a git clone); otherwise
+// "dev".
 func buildVersion() string {
 	info, ok := debug.ReadBuildInfo()
 	return resolveVersion(version, info, ok)
@@ -43,14 +43,14 @@ func resolveVersion(stamped string, info *debug.BuildInfo, ok bool) string {
 	return stamped
 }
 
-// errNotConforming n'est jamais affichée : le rapport dit déjà « non conforme ».
-var errNotConforming = errors.New("connecteur non conforme")
+// errNotConforming is never shown: the report already says "does not conform".
+var errNotConforming = errors.New("connector does not conform")
 
-// errInterrupted dit qu'un signal a arrêté la vérification : elle ne dit alors rien du connecteur.
-var errInterrupted = errors.New("vérification interrompue")
+// errInterrupted says a signal stopped the check: it then says nothing about the connector.
+var errInterrupted = errors.New("check interrupted")
 
-// exitInterrupted est le code d'un programme arrêté par Ctrl-C (128 + SIGINT), distinct du code 1
-// d'un connecteur non conforme.
+// exitInterrupted is the code of a program stopped by Ctrl-C (128 + SIGINT), distinct from the
+// code 1 of a connector that does not conform.
 const exitInterrupted = 130
 
 func main() {
@@ -58,14 +58,14 @@ func main() {
 }
 
 func execute(args []string, stdout, stderr io.Writer) int {
-	// Le connecteur tourne dans son propre groupe de processus et ne reçoit pas les signaux du
-	// terminal (Ctrl-C, Ctrl-\, fermeture, session SSH perdue) : le contexte annulé l'arrête.
+	// The connector runs in its own process group and does not receive the terminal's signals
+	// (Ctrl-C, Ctrl-\, closing, lost SSH session): the cancelled context stops it.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
 	defer stop()
 
 	root := &cobra.Command{
 		Use:           "hddatatracker",
-		Short:         "Cherche, compare et suit des disques durs",
+		Short:         "Search, compare and track hard drives",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Args:          subcommandArgs,
@@ -76,10 +76,10 @@ func execute(args []string, stdout, stderr io.Writer) int {
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	root.AddCommand(versionCmd(), connectorCmd())
-	inFrench(root)
+	setUsage(root)
 	if err := root.ExecuteContext(ctx); err != nil {
 		if !errors.Is(err, errNotConforming) {
-			fmt.Fprintf(stderr, "Erreur : %v\n", err)
+			fmt.Fprintf(stderr, "Error: %v\n", err)
 		}
 		if errors.Is(err, errInterrupted) {
 			return exitInterrupted
@@ -92,36 +92,36 @@ func execute(args []string, stdout, stderr io.Writer) int {
 func versionCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
-		Short: "Affiche la version du cœur et celle du contrat des connecteurs",
+		Short: "Show the core version and the connector contract version",
 		Args:  noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			_, err := fmt.Fprintf(cmd.OutOrStdout(), "hddatatracker %s (contrat %s)\n", buildVersion(), contract.Version)
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "hddatatracker %s (contract %s)\n", buildVersion(), contract.Version)
 			return err
 		},
 	}
 }
 
 func connectorCmd() *cobra.Command {
-	// Sans RunE, cobra afficherait l'aide et sortirait avec le code 0 sur une sous-commande mal
-	// tapée (voir subcommandArgs).
+	// Without RunE, cobra would show the help and exit with code 0 on a mistyped subcommand (see
+	// subcommandArgs).
 	group := &cobra.Command{
 		Use:   "connector",
-		Short: "Outils pour les connecteurs",
+		Short: "Tools for connectors",
 		Args:  subcommandArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	var criteriaPath string
 	check := &cobra.Command{
-		Use:   "check <chemin>",
-		Short: "Vérifie qu'un connecteur respecte le contrat",
+		Use:   "check <path>",
+		Short: "Check that a connector follows the contract",
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 1 {
-				return errors.New("indiquer le chemin du connecteur, un seul : hddatatracker connector check <chemin>")
+				return errors.New("give the connector path, only one: hddatatracker connector check <path>")
 			}
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			crit := contract.Criteria{Query: "disque dur NAS", ShipTo: "FR", Limit: 5}
+			crit := contract.Criteria{Query: "NAS hard drive", ShipTo: "FR", Limit: 5}
 			if criteriaPath != "" {
 				var err error
 				if crit, err = readCriteria(criteriaPath); err != nil {
@@ -130,10 +130,10 @@ func connectorCmd() *cobra.Command {
 			}
 			path, err := filepath.Abs(args[0])
 			if err != nil {
-				return fmt.Errorf("chemin du connecteur : %w", oserr.French(err))
+				return fmt.Errorf("connector path: %w", oserr.Plain(err))
 			}
 			r := connector.Check(cmd.Context(), path, crit)
-			// L'étape coupée par le signal passerait pour un échec du connecteur : pas de rapport.
+			// The step cut by the signal would pass for a connector failure: no report.
 			if cmd.Context().Err() != nil {
 				return errInterrupted
 			}
@@ -146,20 +146,20 @@ func connectorCmd() *cobra.Command {
 			return nil
 		},
 	}
-	check.Flags().StringVar(&criteriaPath, "criteria", "", "`fichier` JSON de critères (par défaut, 5 annonces « disque dur NAS » livrables en France)")
+	check.Flags().StringVar(&criteriaPath, "criteria", "", "JSON criteria `file` (default: 5 \"NAS hard drive\" listings shippable to France)")
 	group.AddCommand(check)
 	return group
 }
 
-// readCriteria lit un fichier de critères, refusé s'il sort du contrat (contract.DecodeCriteria).
+// readCriteria reads a criteria file, refused if it leaves the contract (contract.DecodeCriteria).
 func readCriteria(path string) (contract.Criteria, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return contract.Criteria{}, fmt.Errorf("critères %s : %w", path, oserr.French(err))
+		return contract.Criteria{}, fmt.Errorf("criteria %s: %w", path, oserr.Plain(err))
 	}
 	crit, err := contract.DecodeCriteria(raw)
 	if err != nil {
-		return contract.Criteria{}, fmt.Errorf("critères %s refusés : %w", path, err)
+		return contract.Criteria{}, fmt.Errorf("criteria %s refused: %w", path, err)
 	}
 	return crit, nil
 }
