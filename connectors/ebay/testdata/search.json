@@ -1,0 +1,138 @@
+{
+  "href": "https://api.ebay.com/buy/browse/v1/item_summary/search?q=12TB+NAS&limit=200&offset=0",
+  "total": 10,
+  "limit": 200,
+  "offset": 0,
+  "itemSummaries": [
+    {
+      "itemId": "v1|110000000001|0",
+      "title": "Disque dur NAS 12 To 3,5\" SATA exemple 1",
+      "itemWebUrl": "https://www.ebay.fr/itm/110000000001",
+      "price": {"value": "189.90", "currency": "EUR"},
+      "condition": "Neuf",
+      "conditionId": "1000",
+      "buyingOptions": ["FIXED_PRICE"],
+      "shippingOptions": [
+        {"shippingCostType": "FIXED", "shippingCost": {"value": "0.00", "currency": "EUR"}}
+      ],
+      "itemLocation": {"postalCode": "75***", "country": "FR"},
+      "seller": {"username": "vendeur-exemple-1", "feedbackPercentage": "99.5", "feedbackScore": 1234}
+    },
+    {
+      "itemId": "v1|110000000002|0",
+      "title": "Disque dur NAS 12 To 3,5\" SATA exemple 2",
+      "itemWebUrl": "https://www.ebay.fr/itm/110000000002",
+      "price": {"value": "149.00", "currency": "EUR"},
+      "condition": "Occasion",
+      "conditionId": "3000",
+      "buyingOptions": ["FIXED_PRICE", "BEST_OFFER"],
+      "shippingOptions": [
+        {"shippingCostType": "FIXED", "shippingCost": {"value": "12.50", "currency": "EUR"}},
+        {"shippingCostType": "FIXED", "shippingCost": {"value": "9.90", "currency": "EUR"}}
+      ],
+      "itemLocation": {"country": "DE"},
+      "seller": {"username": "vendeur-exemple-2", "feedbackPercentage": "99.5", "feedbackScore": 1234}
+    },
+    {
+      "itemId": "v1|110000000003|0",
+      "title": "Disque dur NAS 12 To 3,5\" SATA exemple 3",
+      "itemWebUrl": "https://www.ebay.fr/itm/110000000003",
+      "price": {"value": "159.00", "currency": "EUR"},
+      "condition": "Reconditionné par le vendeur",
+      "conditionId": "2500",
+      "buyingOptions": ["FIXED_PRICE"],
+      "shippingOptions": [
+        {"shippingCostType": "CALCULATED"}
+      ],
+      "itemLocation": {"country": "FR"},
+      "seller": {"username": "vendeur-exemple-3", "feedbackPercentage": "99.5", "feedbackScore": 1234}
+    },
+    {
+      "itemId": "v1|110000000004|0",
+      "title": "Disque dur NAS 12 To 3,5\" SATA exemple 4",
+      "itemWebUrl": "https://www.ebay.fr/itm/110000000004",
+      "currentBidPrice": {"value": "85.00", "currency": "EUR"},
+      "bidCount": 3,
+      "itemEndDate": "2026-12-12T18:30:00.000Z",
+      "condition": "Occasion",
+      "conditionId": "3000",
+      "buyingOptions": ["AUCTION"],
+      "shippingOptions": [
+        {"shippingCostType": "FIXED", "shippingCost": {"value": "6.90", "currency": "EUR"}}
+      ],
+      "itemLocation": {"country": "FR"},
+      "seller": {"username": "vendeur-exemple-4", "feedbackPercentage": "99.5", "feedbackScore": 1234}
+    },
+    {
+      "itemId": "v1|110000000005|0",
+      "title": "Disque dur NAS 12 To 3,5\" SATA exemple 5",
+      "itemWebUrl": "https://www.ebay.fr/itm/110000000005",
+      "price": {"value": "179.00", "currency": "EUR"},
+      "condition": "Neuf autre (voir les détails)",
+      "conditionId": "1500",
+      "buyingOptions": ["FIXED_PRICE"],
+      "shippingOptions": [
+        {"shippingCostType": "FIXED", "shippingCost": {"value": "4.99", "currency": "EUR"}}
+      ],
+      "itemLocation": {"country": "FR"},
+      "seller": {"username": "vendeur-exemple-5", "feedbackPercentage": "99.5", "feedbackScore": 1234}
+    },
+    {
+      "itemId": "v1|110000000006|0",
+      "title": "Disques durs NAS 4, 8 ou 12 To exemple 6",
+      "itemWebUrl": "https://www.ebay.fr/itm/110000000006",
+      "itemGroupType": "SELLER_DEFINED_VARIATIONS",
+      "itemGroupHref": "https://api.ebay.com/buy/browse/v1/item/get_items_by_item_group?item_group_id=110000000006",
+      "price": {"value": "99.00", "currency": "EUR"},
+      "condition": "Reconditionné par le vendeur",
+      "conditionId": "2500",
+      "buyingOptions": ["FIXED_PRICE"],
+      "itemLocation": {"country": "FR"},
+      "seller": {"username": "vendeur-exemple-6", "feedbackPercentage": "99.5", "feedbackScore": 1234}
+    },
+    {
+      "itemId": "v1|110000000007|0",
+      "title": "Disque dur NAS 12 To 3,5\" SATA exemple 7",
+      "itemWebUrl": "https://www.ebay.fr/itm/110000000007",
+      "price": {"value": "10.999", "currency": "EUR"},
+      "condition": "Occasion",
+      "conditionId": "3000",
+      "buyingOptions": ["FIXED_PRICE"],
+      "itemLocation": {"country": "FR"},
+      "seller": {"username": "vendeur-exemple-7", "feedbackPercentage": "99.5", "feedbackScore": 1234}
+    },
+    {
+      "itemId": "v1|110000000008|0",
+      "title": "Disque dur NAS 12\u200bTo exemple 8",
+      "itemWebUrl": "https://www.ebay.fr/itm/110000000008",
+      "price": {"value": "139.00", "currency": "EUR"},
+      "condition": "Occasion",
+      "conditionId": "3000",
+      "buyingOptions": ["FIXED_PRICE"],
+      "itemLocation": {"country": "FR"},
+      "seller": {"username": "vendeur-exemple-8", "feedbackPercentage": "99.5", "feedbackScore": 1234}
+    },
+    {
+      "itemId": "v1|110000000009|0",
+      "title": "Disque dur NAS 12 To 3,5\" SATA exemple 9",
+      "itemWebUrl": "https://www.ebay.fr/itm/110000000009",
+      "price": {"value": "70.00", "currency": "EUR"},
+      "condition": "Pour pièces ou ne fonctionne pas",
+      "conditionId": "7000",
+      "buyingOptions": ["FIXED_PRICE"],
+      "itemLocation": {"country": "FR"},
+      "seller": {"username": "vendeur-exemple-9", "feedbackPercentage": "99.5", "feedbackScore": 1234}
+    },
+    {
+      "itemId": "v1|110000000010|0",
+      "title": "Disque dur NAS 12 To\nexemple 10",
+      "itemWebUrl": "https://www.ebay.fr/itm/110000000010",
+      "price": {"value": "199.00", "currency": "EUR"},
+      "condition": "Neuf",
+      "conditionId": "1000",
+      "buyingOptions": ["FIXED_PRICE"],
+      "itemLocation": {"country": "FR"},
+      "seller": {"username": "vendeur-exemple-10", "feedbackPercentage": "99.5", "feedbackScore": 1234}
+    }
+  ]
+}
