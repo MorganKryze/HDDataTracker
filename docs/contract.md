@@ -105,7 +105,7 @@ Une ligne est écartée si un de ses textes contient :
 - un caractère d'usage privé (Co), un substitut (Cs) ou un non-caractère ;
 - un caractère graphique mais invisible : remplissage hangul (U+3164), point ignorable par défaut (U+034F), sélecteur de variante (U+FE00 à U+FE0F, U+E0100 à U+E01EF).
 
-Seule exception : le sélecteur emoji U+FE0F passe, une fois, juste après un caractère visible qui n'est ni une marque ni un sélecteur. Il garde l'emoji d'un titre. Une suite de sélecteurs, qui cacherait des données sous un titre d'apparence anodine, reste refusée.
+Seule exception : le sélecteur emoji U+FE0F passe, une fois, juste après un caractère visible qui n'est ni une espace, ni une marque, ni un sélecteur. Il garde l'emoji d'un titre. Une suite de sélecteurs, qui cacherait des données sous un titre d'apparence anodine, reste refusée.
 
 Une liste noire laisserait passer un jour un caractère invisible qui trompe l'affichage. Le prix de cette règle : un titre qui contient un caractère exotique légitime est écarté entier.
 

@@ -465,7 +465,7 @@ const emojiSelector = 0xFE0F
 // Certains caractères graphiques restent invisibles : remplissages hangul, points ignorables par
 // défaut, sélecteurs de variante. Une suite de sélecteurs cacherait des données sous un titre
 // d'apparence anodine. Seul le sélecteur emoji passe, une fois, juste après un caractère visible
-// qui n'est ni une marque ni lui-même un sélecteur.
+// qui n'est ni une espace, ni une marque, ni lui-même un sélecteur.
 func visible(r, prev rune) bool {
 	if !unicode.IsGraphic(r) || unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) {
 		return false
@@ -474,7 +474,7 @@ func visible(r, prev rune) bool {
 		return true
 	}
 	// Un sélecteur est lui-même une marque (Mn) : la condition refuse aussi deux sélecteurs de suite.
-	return r == emojiSelector && unicode.IsGraphic(prev) && !unicode.Is(unicode.M, prev)
+	return r == emojiSelector && unicode.IsGraphic(prev) && !unicode.Is(unicode.M, prev) && !unicode.Is(unicode.Zs, prev)
 }
 
 func checkURL(raw string) error {

@@ -170,6 +170,11 @@ func TestDecodeListingRejectsBrokenLines(t *testing.T) {
 		{"sélecteur emoji en tête", withTitle(`\ufe0fWD Red`)},
 		{"sélecteur emoji après une marque", withTitle(`WD e\u0301\ufe0f`)},
 		{"sélecteurs emoji répétés", withTitle(`WD \u2764\ufe0f\ufe0f`)},
+		// Une espace n'est pas un caractère visible : un sélecteur après elle reste invisible.
+		{"sélecteur emoji après une espace", withTitle(`WD \ufe0fRed`)},
+		{"sélecteur emoji après une espace insécable", withTitle(`WD\u00a0\ufe0fRed`)},
+		{"titre d'une espace et d'un sélecteur emoji", withTitle(` \ufe0f`)},
+		{"vendeur suivi d'une espace idéographique et d'un sélecteur", withField(`"seller":{"name":"vendeur\u3000\ufe0f"}`)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -657,7 +662,7 @@ func FuzzDecodeListing(f *testing.F) {
 				hidden := unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Co, unicode.Cs) ||
 					unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) || unicode.Is(unicode.Noncharacter_Code_Point, r)
 				lonelySelector := unicode.Is(unicode.Variation_Selector, r) &&
-					(r != 0xFE0F || prev < 0 || unicode.Is(unicode.M, prev))
+					(r != 0xFE0F || prev < 0 || unicode.In(prev, unicode.M, unicode.Zs))
 				if hidden || lonelySelector {
 					t.Fatalf("caractère U+%04X accepté dans %q", r, v)
 				}
