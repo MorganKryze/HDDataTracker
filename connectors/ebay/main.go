@@ -59,7 +59,7 @@ func main() {
 // stderr, en français, sans jamais la valeur d'une variable d'environnement ni le jeton.
 func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, cfg config) int {
 	if len(args) == 0 {
-		fmt.Fprintf(stderr, "usage: %s describe|search\n", name)
+		fmt.Fprintf(stderr, "usage: %s describe|search|get\n", name)
 		return contract.ExitBadInput
 	}
 	var err error
@@ -75,7 +75,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 			err = get(ctx, stdin, stdout, cfg)
 		}
 	default:
-		err = fmt.Errorf("%w: unknown operation %q, expected describe or search", errBadInput, args[0])
+		err = fmt.Errorf("%w: unknown operation %q, expected describe|search|get", errBadInput, args[0])
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "%s: %v\n", name, err)

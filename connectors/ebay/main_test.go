@@ -842,7 +842,7 @@ type badInput struct {
 func badInputs() []badInput {
 	oversize := `{"query":"12TB NAS"}` + strings.Repeat(" ", maxInput+1-len(`{"query":"12TB NAS"}`))
 	return []badInput{
-		{"unknown operation", "delete", `{"query":"12TB NAS"}`, "unknown operation"},
+		{"unknown operation", "delete", `{"query":"12TB NAS"}`, `unknown operation "delete", expected describe|search|get`},
 		{"stdin not JSON", "search", `not json`, "unreadable JSON"},
 		{"input of 1 MiB plus 1 byte", "search", oversize, "bytes"},
 		{"empty query", "search", `{"query":""}`, "query"},
@@ -879,7 +879,7 @@ func TestBadInputExitsTwo(t *testing.T) {
 		f := searchFixture(t)
 		var out, errOut bytes.Buffer
 		code := run(context.Background(), nil, strings.NewReader(""), &out, &errOut, f.cfg)
-		check(t, f, code, out.String(), errOut.String(), "usage")
+		check(t, f, code, out.String(), errOut.String(), "usage: ebay describe|search|get")
 	})
 }
 
