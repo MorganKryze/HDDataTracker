@@ -248,3 +248,44 @@ func TestEmptyReportIsNotOK(t *testing.T) {
 		t.Fatal("un rapport sans étape est déclaré conforme")
 	}
 }
+
+// Le rapport nomme chaque variable déclarée et dit si elle est transmise, jamais sa valeur : celui
+// qui vérifie un connecteur voit quelle clé de son environnement part chez lui.
+func TestCheckNamesDeclaredVariables(t *testing.T) {
+	withEnv := strings.Replace(desc, `"limits"`, `"env":[{"name":"FAKE_KEY","required":false},{"name":"FAKE_TOKEN","required":true}],"limits"`, 1)
+	path := broken(t, "echo '"+desc+"'", "echo '"+withEnv+"'")
+	detail := func(t *testing.T) string {
+		t.Helper()
+		r := Check(context.Background(), path, crit)
+		if len(r.Steps) == 0 || r.Steps[0].Name != "describe" || !r.Steps[0].OK {
+			t.Fatalf("describe en échec : %+v", r.Steps)
+		}
+		return r.Steps[0].Detail
+	}
+
+	t.Setenv("FAKE_KEY", "valeur-secrete-123")
+	t.Setenv("FAKE_TOKEN", "")
+	os.Unsetenv("FAKE_TOKEN")
+	got := detail(t)
+	for _, want := range []string{"FAKE_KEY présente (facultative)", "FAKE_TOKEN absente (requise)"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("détail %q sans %q", got, want)
+		}
+	}
+	// Ni la valeur ni sa longueur.
+	for _, never := range []string{"sans clé", "valeur-secrete-123", strconv.Itoa(len("valeur-secrete-123"))} {
+		if strings.Contains(got, never) {
+			t.Errorf("détail %q contient %q", got, never)
+		}
+	}
+
+	os.Unsetenv("FAKE_KEY")
+	if got := detail(t); !strings.Contains(got, "FAKE_KEY absente (facultative)") {
+		t.Errorf("détail %q sans FAKE_KEY absente", got)
+	}
+
+	r := Check(context.Background(), write(t, conforming), crit)
+	if got := r.Steps[0].Detail; !strings.HasSuffix(got, "contrat 1.0, sans clé") {
+		t.Errorf("connecteur sans variable : %q", got)
+	}
+}
