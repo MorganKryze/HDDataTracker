@@ -315,7 +315,7 @@ func (l Listing) Validate() error {
 		return err
 	}
 	if l.CapacityGB < 0 || l.CapacityGB > MaxCapacityGB {
-		return fmt.Errorf("champ capacity_gb\u202f: %d hors de 1 à %d", l.CapacityGB, MaxCapacityGB)
+		return fmt.Errorf("champ capacity_gb\u202f: %d hors de 0 à %d", l.CapacityGB, MaxCapacityGB)
 	}
 	if err := checkEnum("form_factor", l.FormFactor, formFactors); err != nil {
 		return err
@@ -388,18 +388,18 @@ func (c Criteria) Validate() error {
 		return err
 	}
 	if c.Limit < 0 || c.Limit > MaxLimit {
-		return fmt.Errorf("critère limit\u202f: %d hors de 1 à %d", c.Limit, MaxLimit)
+		return fmt.Errorf("champ limit\u202f: %d hors de 0 à %d", c.Limit, MaxLimit)
 	}
 	for _, f := range []struct {
 		name  string
 		value int64
 	}{{"capacity_gb_min", c.CapacityGBMin}, {"capacity_gb_max", c.CapacityGBMax}} {
 		if f.value < 0 || f.value > MaxCapacityGB {
-			return fmt.Errorf("critère %s\u202f: %d hors de 1 à %d", f.name, f.value, MaxCapacityGB)
+			return fmt.Errorf("champ %s\u202f: %d hors de 0 à %d", f.name, f.value, MaxCapacityGB)
 		}
 	}
 	if c.CapacityGBMax > 0 && c.CapacityGBMin > c.CapacityGBMax {
-		return fmt.Errorf("critère capacity_gb_min\u202f: %d au-dessus de capacity_gb_max (%d)", c.CapacityGBMin, c.CapacityGBMax)
+		return fmt.Errorf("champ capacity_gb_min\u202f: %d au-dessus de capacity_gb_max (%d)", c.CapacityGBMin, c.CapacityGBMax)
 	}
 	if err := checkEnum("form_factor", c.FormFactor, formFactors); err != nil {
 		return err
@@ -417,7 +417,7 @@ func (c Criteria) Validate() error {
 	}
 	for _, cond := range c.Conditions {
 		if !slices.Contains(criteriaConditions, cond) {
-			return fmt.Errorf("critère conditions\u202f: %s hors de %v", quote(string(cond)), criteriaConditions)
+			return fmt.Errorf("champ conditions\u202f: %s hors de %v", quote(string(cond)), criteriaConditions)
 		}
 	}
 	if c.MaxPrice != nil {
@@ -426,7 +426,7 @@ func (c Criteria) Validate() error {
 		}
 	}
 	if c.ShipTo != "" && !countryRe.MatchString(c.ShipTo) {
-		return fmt.Errorf("critère ship_to\u202f: %s n'est pas un code pays ISO 3166 (FR, DE)", quote(c.ShipTo))
+		return fmt.Errorf("champ ship_to\u202f: %s n'est pas un code pays ISO 3166 (FR, DE)", quote(c.ShipTo))
 	}
 	return nil
 }

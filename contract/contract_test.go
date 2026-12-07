@@ -597,3 +597,30 @@ func TestRequiredTextOfSpacesOnlyIsEmpty(t *testing.T) {
 		})
 	}
 }
+
+// Toutes les raisons commencent par « champ <clé> », critères compris, et une borne dont 0 veut
+// dire absent annonce 0 comme valeur admise.
+func TestReasonsNameTheFieldAndTheAdmittedRange(t *testing.T) {
+	cases := []struct {
+		err  func(t *testing.T) error
+		want string
+	}{
+		{func(t *testing.T) error { return listingWith(t, func(l *Listing) { l.CapacityGB = -1 }) }, "champ capacity_gb"},
+		{func(t *testing.T) error { return listingWith(t, func(l *Listing) { l.CapacityGB = -1 }) }, "hors de 0 à"},
+		{func(*testing.T) error { return criteriaWith(func(c *Criteria) { c.Limit = -1 }) }, "champ limit"},
+		{func(*testing.T) error { return criteriaWith(func(c *Criteria) { c.Limit = -1 }) }, "hors de 0 à"},
+		{func(*testing.T) error { return criteriaWith(func(c *Criteria) { c.CapacityGBMax = -1 }) }, "champ capacity_gb_max"},
+		{func(*testing.T) error { return criteriaWith(func(c *Criteria) { c.CapacityGBMax = -1 }) }, "hors de 0 à"},
+		{func(*testing.T) error { return criteriaWith(func(c *Criteria) { c.CapacityGBMin = 20000 }) }, "champ capacity_gb_min"},
+		{func(*testing.T) error {
+			return criteriaWith(func(c *Criteria) { c.Conditions = []Condition{"mint"} })
+		}, "champ conditions"},
+		{func(*testing.T) error { return criteriaWith(func(c *Criteria) { c.ShipTo = "fr" }) }, "champ ship_to"},
+	}
+	for _, c := range cases {
+		err := c.err(t)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("raison sans %q : %v", c.want, err)
+		}
+	}
+}
