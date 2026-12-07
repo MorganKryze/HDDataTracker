@@ -69,7 +69,7 @@ Une annonce est un objet JSON sur une seule ligne. Les champs inconnus sont igno
 | --- | --- | --- |
 | `id` | oui | identifiant de la boutique, 256 octets au plus (le caractère `\|` est admis) |
 | `title` | oui | 500 caractères au plus |
-| `url` | oui | adresse https absolue, 2 048 octets au plus |
+| `url` | oui | adresse https absolue, 2 048 octets au plus. Hôte en lettres ASCII, chiffres, tirets et points (un nom international s'écrit en punycode `xn--`), aucun identifiant avant l'hôte, port de 1 à 65 535 |
 | `price` | oui | `{"amount": <centimes, entier > 0>, "currency": "EUR"}` |
 | `shipping` | non | même forme, `0` = gratuite, `null` ou absent = inconnue vers le pays demandé |
 | `condition` | oui | `new`, `refurbished`, `used`, `unknown` |

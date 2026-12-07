@@ -17,6 +17,11 @@ func withField(field string) string {
 	return strings.Replace(minimalLine, `"condition":"new"`, `"condition":"new",`+field, 1)
 }
 
+// withURL remplace l'adresse de la ligne minimale par un texte JSON brut.
+func withURL(u string) string {
+	return strings.Replace(minimalLine, `https://shop.example/itm/123456789`, u, 1)
+}
+
 // withTitle remplace le titre de la ligne minimale par un texte JSON brut.
 func withTitle(title string) string {
 	return strings.Replace(minimalLine, `WD Red Plus 12 To`, title, 1)
@@ -63,6 +68,12 @@ func TestDecodeListingAcceptsMinimalAndFullLines(t *testing.T) {
 
 	// Une paire de substituts complète est un seul caractère visible ; une barre oblique
 	// échappée suivie de « ud800 » n'est que du texte.
+	// Un port explicite et un nom de domaine en punycode restent des adresses https valides.
+	for _, u := range []string{`https://shop.example:8443/itm/1`, `https://xn--bcher-kva.example/itm/1`} {
+		if _, err := DecodeListing([]byte(withURL(u))); err != nil {
+			t.Errorf("url %s refusée : %v", u, err)
+		}
+	}
 	// Un sélecteur emoji juste après un caractère visible garde l'emoji d'une vraie annonce.
 	for raw, want := range map[string]string{
 		`WD\ud83d\udcbeRed`:    "WD\U0001F4BERed",
@@ -111,6 +122,15 @@ func TestDecodeListingRejectsBrokenLines(t *testing.T) {
 		{"url relative", strings.Replace(minimalLine, `https://shop.example/itm/123456789`, `/itm/123456789`, 1)},
 		{"url sans hôte opaque", strings.Replace(minimalLine, `https://shop.example/itm/123456789`, `https:foo`, 1)},
 		{"url sans hôte à trois barres", strings.Replace(minimalLine, `https://shop.example/itm/123456789`, `https:///itm/123456789`, 1)},
+		{"url sans hôte avec un port", withURL(`https://:443/itm/1`)},
+		{"url avec un hôte trompeur en userinfo", withURL(`https://www.ebay.fr@evil.example/itm/1`)},
+		{"url avec un secret en userinfo", withURL(`https://user:token123@shop.example/itm/1`)},
+		{"url au port 0", withURL(`https://shop.example:0/x`)},
+		{"url au port 99999", withURL(`https://shop.example:99999/x`)},
+		{"url à point idéographique", withURL(`https://www.ebay.fr\u3002evil.example/itm/1`)},
+		{"url à point pleine chasse", withURL(`https://www.ebay.fr\uff0eevil.example/itm/1`)},
+		{"url à point idéographique encodé", withURL(`https://www.ebay.fr%E3%80%82evil.example/itm/1`)},
+		{"url à hôte cyrillique", withURL(`https://\u0435bay.fr/itm/1`)},
 		{"prix nul", strings.Replace(minimalLine, `"amount":18990`, `"amount":0`, 1)},
 		{"prix négatif", strings.Replace(minimalLine, `"amount":18990`, `"amount":-18990`, 1)},
 		{"prix décimal", strings.Replace(minimalLine, `"amount":18990`, `"amount":189.90`, 1)},

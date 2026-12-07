@@ -152,6 +152,9 @@ var (
 	currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
 	countryRe  = regexp.MustCompile(`^[A-Z]{2}$`)
 	versionRe  = regexp.MustCompile(`^([0-9]+)\.[0-9]+$`)
+	// Le navigateur réécrit un hôte non ASCII (U+3002 y devient un point, un homographe
+	// cyrillique imite un domaine connu) : un domaine international s'écrit en punycode (xn--).
+	hostRe = regexp.MustCompile(`^[A-Za-z0-9.-]+$`)
 
 	listingConditions  = []Condition{ConditionNew, ConditionRefurbished, ConditionUsed, ConditionUnknown}
 	criteriaConditions = []Condition{ConditionNew, ConditionRefurbished, ConditionUsed}
@@ -467,8 +470,21 @@ func checkURL(raw string) error {
 		return err
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.Host == "" {
+	if err != nil || u.Scheme != "https" {
 		return fmt.Errorf("champ url\u202f: %q n'est pas une adresse https absolue", raw)
+	}
+	// Des identifiants avant l'hôte font afficher un domaine et en ouvrir un autre
+	// (https://www.ebay.fr@evil.example), ou glissent un secret qui serait stocké puis affiché.
+	if u.User != nil {
+		return errors.New("champ url\u202f: identifiants avant l'hôte refusés")
+	}
+	if !hostRe.MatchString(u.Hostname()) {
+		return fmt.Errorf("champ url\u202f: hôte %q absent ou hors de A-Z, 0-9, tiret et point", u.Hostname())
+	}
+	if p := u.Port(); p != "" {
+		if n, err := strconv.Atoi(p); err != nil || n < 1 || n > 65535 {
+			return fmt.Errorf("champ url\u202f: port %q hors de 1 à 65535", p)
+		}
 	}
 	return nil
 }
