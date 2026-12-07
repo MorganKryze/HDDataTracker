@@ -1,6 +1,6 @@
-// Package hddatatracker n'a que ce test : il tient les cibles du Makefile que le portail ne lance
-// pas lui-même. check-templates doit vérifier les deux modèles ; test-real doit s'arrêter sans clé
-// et ne jamais montrer de valeur. Sans lui, une recette altérée passerait le portail en vert.
+// Package hddatatracker holds only this test: it pins the Makefile targets the gate does not run
+// itself. check-templates must check both templates; test-real must stop without a key and never
+// show a value. Without it, an altered recipe would pass the gate.
 package hddatatracker
 
 import (
@@ -50,9 +50,9 @@ func TestCheckTemplatesChecksBothTemplates(t *testing.T) {
 	}
 }
 
-// TestEbayDemoChecksTheDemoBuildAgainstTheFakeServer tient la recette de make ebay-demo : le
-// connecteur au tag ebaydemo, vérifié par la CLI derrière le faux eBay. La recette ne pose aucun
-// identifiant : le build de démonstration a les siens, fixes.
+// TestEbayDemoChecksTheDemoBuildAgainstTheFakeServer pins the make ebay-demo recipe: the connector
+// built with the ebaydemo tag, checked by the CLI behind the fake eBay. The recipe sets no
+// credentials: the demo build has its own, fixed ones.
 func TestEbayDemoChecksTheDemoBuildAgainstTheFakeServer(t *testing.T) {
 	data, err := os.ReadFile("Makefile")
 	if err != nil {
@@ -65,7 +65,7 @@ func TestEbayDemoChecksTheDemoBuildAgainstTheFakeServer(t *testing.T) {
 		"./bin/fakeebay ./bin/hddatatracker connector check ./bin/ebay-demo",
 	}
 	if !slices.Equal(cmds, want) {
-		t.Errorf("recette de ebay-demo :\n%s\nattendu :\n%s", strings.Join(cmds, "\n"), strings.Join(want, "\n"))
+		t.Errorf("ebay-demo recipe:\n%s\nexpected:\n%s", strings.Join(cmds, "\n"), strings.Join(want, "\n"))
 	}
 }
 
@@ -99,14 +99,14 @@ func TestCIWorkflowsNeverRunTheRealProof(t *testing.T) {
 	}
 }
 
-// TestRealProofStopsWithoutKeyAndHidesValues lance la garde de make test-real avec une variable au
-// moins vide. Le Makefile n'en reçoit jamais la vraie clé : les EBAY_* de l'environnement sont
-// retirées, une valeur témoin les remplace. -o build saute la compilation : seule la garde compte.
+// TestRealProofStopsWithoutKeyAndHidesValues runs the make test-real guard with at least one
+// variable empty. The Makefile never gets the real key: the EBAY_* variables of the environment
+// are removed and a sentinel value replaces them. -o build skips the build: only the guard counts.
 func TestRealProofStopsWithoutKeyAndHidesValues(t *testing.T) {
 	if _, err := exec.LookPath("make"); err != nil {
-		t.Fatalf("make introuvable : la garde de test-real n'est pas vérifiable : %v", err)
+		t.Fatalf("make not found: the test-real guard cannot be checked: %v", err)
 	}
-	const sentinel = "valeur-temoin-jamais-affichee"
+	const sentinel = "sentinel-value-never-shown"
 	base := slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		name, _, _ := strings.Cut(kv, "=")
 		return strings.HasPrefix(name, "EBAY_") || slices.Contains([]string{"MAKEFLAGS", "MFLAGS", "MAKELEVEL"}, name)
@@ -116,9 +116,9 @@ func TestRealProofStopsWithoutKeyAndHidesValues(t *testing.T) {
 		extra []string
 		want  string
 	}{
-		{"aucune variable", nil, "EBAY_CLIENT_ID longueur 0, EBAY_CLIENT_SECRET longueur 0"},
-		{"identifiant seul", []string{"EBAY_CLIENT_ID=" + sentinel}, "EBAY_CLIENT_ID longueur 29, EBAY_CLIENT_SECRET longueur 0"},
-		{"secret seul", []string{"EBAY_CLIENT_SECRET=" + sentinel}, "EBAY_CLIENT_ID longueur 0, EBAY_CLIENT_SECRET longueur 29"},
+		{"no variable", nil, "EBAY_CLIENT_ID length 0, EBAY_CLIENT_SECRET length 0"},
+		{"id only", []string{"EBAY_CLIENT_ID=" + sentinel}, "EBAY_CLIENT_ID length 26, EBAY_CLIENT_SECRET length 0"},
+		{"secret only", []string{"EBAY_CLIENT_SECRET=" + sentinel}, "EBAY_CLIENT_ID length 0, EBAY_CLIENT_SECRET length 26"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := exec.Command("make", "-o", "build", "test-real")
@@ -126,16 +126,16 @@ func TestRealProofStopsWithoutKeyAndHidesValues(t *testing.T) {
 			out, err := cmd.CombinedOutput()
 			got := string(out)
 			if err == nil {
-				t.Errorf("make test-real sort avec 0 sans clé complète ; sortie :\n%s", got)
+				t.Errorf("make test-real exits 0 without a full key; output:\n%s", got)
 			}
-			if !strings.Contains(got, "épreuve réelle non lancée") || !strings.Contains(got, tc.want) {
-				t.Errorf("message attendu %q absent ; sortie :\n%s", tc.want, got)
+			if !strings.Contains(got, "real proof not run: ") || !strings.Contains(got, tc.want) {
+				t.Errorf("expected message %q missing; output:\n%s", tc.want, got)
 			}
 			if strings.Contains(got, "TestRealSearchAndGet") {
-				t.Errorf("l'épreuve réelle part avant la garde ; sortie :\n%s", got)
+				t.Errorf("the real proof starts before the guard; output:\n%s", got)
 			}
 			if strings.Contains(got, sentinel) {
-				t.Errorf("la valeur d'une variable s'affiche ; sortie :\n%s", got)
+				t.Errorf("a variable value is shown; output:\n%s", got)
 			}
 		})
 	}

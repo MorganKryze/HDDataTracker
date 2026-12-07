@@ -22,22 +22,21 @@ check-templates: build
 	./bin/hddatatracker connector check ./bin/template-go
 	./bin/hddatatracker connector check ./connectors/template-python/connector.py
 
-# Épreuve réelle sur l'API eBay, lancée à la main, jamais en CI. Sans clé, elle s'arrête avant
-# tout appel et ne montre que la longueur des variables, jamais leur valeur.
-# \342\200\257 est l'espace fine insécable (U+202F) écrite en octets pour printf.
+# Real proof against the eBay API, run by hand, never in CI. Without a key it stops before any
+# call and shows only the length of each variable, never its value.
 test-real: build
 	@if [ -z "$$EBAY_CLIENT_ID" ] || [ -z "$$EBAY_CLIENT_SECRET" ]; then \
-		printf 'épreuve réelle non lancée\342\200\257: EBAY_CLIENT_ID longueur %d, EBAY_CLIENT_SECRET longueur %d\n' \
+		printf 'real proof not run: EBAY_CLIENT_ID length %d, EBAY_CLIENT_SECRET length %d\n' \
 			"$${#EBAY_CLIENT_ID}" "$${#EBAY_CLIENT_SECRET}" >&2; \
 		exit 2; \
 	fi
 	go test -tags real -count=1 -v -run TestRealSearchAndGet ./connectors/ebay
 	./bin/hddatatracker connector check ./bin/ebay --criteria connectors/ebay/testdata/real-criteria.json
 
-# Démonstration sans clé : le connecteur construit avec le tag ebaydemo parle au faux eBay local,
-# qui le lance avec EBAY_DEMO_BASE_URL et s'arrête avec lui. Ce build a ses propres identifiants
-# factices et ne lit jamais EBAY_CLIENT_ID ni EBAY_CLIENT_SECRET : une vraie clé ne part jamais
-# vers le faux eBay.
+# Demo without a key: the connector built with the ebaydemo tag talks to the local fake eBay,
+# which starts it with EBAY_DEMO_BASE_URL and stops with it. This build has its own placeholder
+# credentials and never reads EBAY_CLIENT_ID or EBAY_CLIENT_SECRET: a real key never goes to the
+# fake eBay.
 ebay-demo: build
 	go build -tags ebaydemo -o bin/ebay-demo ./connectors/ebay
 	go build -o bin/fakeebay ./connectors/ebay/fakeebay
