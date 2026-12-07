@@ -68,6 +68,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		err = describe(stdout)
 	case "search":
 		err = search(ctx, stdin, stdout, stderr, cfg)
+	case "get":
+		err = get(ctx, stdin, stdout, cfg)
 	default:
 		err = fmt.Errorf("%w\u202f: opération inconnue «\u202f%s\u202f», attendu describe ou search", errBadInput, args[0])
 	}

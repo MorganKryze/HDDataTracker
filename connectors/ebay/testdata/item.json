@@ -1,0 +1,31 @@
+{
+  "itemId": "v1|110000000003|0",
+  "title": "Disque dur NAS 12 To 3,5\" SATA exemple 3",
+  "shortDescription": "Disque dur NAS de 12 To, reconditionné, testé.",
+  "itemWebUrl": "https://www.ebay.fr/itm/110000000003",
+  "price": {"value": "159.00", "currency": "EUR"},
+  "categoryPath": "Informatique, réseaux|Disques durs, HDD, SSD|Disques durs internes",
+  "condition": "Reconditionné par le vendeur",
+  "conditionId": "2500",
+  "buyingOptions": ["FIXED_PRICE"],
+  "brand": "Seagate",
+  "mpn": "ST12000VN0008",
+  "estimatedAvailabilities": [
+    {
+      "deliveryOptions": ["SHIP_TO_HOME"],
+      "estimatedAvailabilityStatus": "LIMITED_STOCK",
+      "estimatedAvailableQuantity": 2,
+      "estimatedSoldQuantity": 5
+    }
+  ],
+  "shippingOptions": [
+    {
+      "shippingServiceCode": "Colissimo",
+      "shippingCostType": "FIXED",
+      "shippingCost": {"value": "0.00", "currency": "EUR"}
+    }
+  ],
+  "itemLocation": {"city": "Ville-exemple", "postalCode": "75***", "country": "FR"},
+  "marketplaceId": "EBAY_FR",
+  "seller": {"username": "vendeur-exemple-3", "feedbackPercentage": "99.5", "feedbackScore": 1234}
+}
