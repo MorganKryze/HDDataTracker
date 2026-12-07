@@ -259,6 +259,9 @@ func TestDescriptionEnvPrefix(t *testing.T) {
 		describe("ma-boutique", "AWS_SECRET_ACCESS_KEY"),
 		describe("ma-boutique", "MA_API_KEY"),
 		describe("ebay", "EBAYX_KEY"),
+		// Le préfixe compte en tête seulement : ailleurs dans le nom, il ne donne aucun droit.
+		describe("client", "EBAY_CLIENT_SECRET"),
+		describe("secret", "AWS_SECRET_ACCESS_KEY"),
 	} {
 		if err := d.Validate(); err == nil {
 			t.Errorf("%s acceptée pour %s", d.Env[0].Name, d.Name)
