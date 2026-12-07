@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Signaler une faille ou un connecteur hostile
+  - name: Report a vulnerability or a hostile connector
     url: https://github.com/MorganKryze/HDDataTracker/security/advisories/new
-    about: En privé, jamais dans une issue publique.
+    about: In private, never in a public issue.

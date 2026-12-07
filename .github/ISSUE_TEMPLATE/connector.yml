@@ -1,38 +1,38 @@
-name: Proposer un connecteur
-description: Une boutique à ajouter, ou un connecteur prêt à entrer dans le hub.
+name: Suggest a connector
+description: A shop to add, or a connector ready to enter the hub.
 labels: [connector]
 body:
   - type: markdown
     attributes:
       value: |
-        Un connecteur vit dans son propre dépôt. Pour en écrire un, voir [Écrire un connecteur](https://github.com/MorganKryze/HDDataTracker/blob/main/docs/connectors.md).
+        A connector lives in its own repository. To write one, see [Writing a connector](https://github.com/MorganKryze/HDDataTracker/blob/main/docs/connectors.md).
   - type: input
     id: shop
     attributes:
-      label: Boutique
-      description: Nom et adresse de la boutique.
+      label: Shop
+      description: Name and address of the shop.
     validations:
       required: true
   - type: dropdown
     id: access
     attributes:
-      label: Accès aux annonces
+      label: Access to listings
       options:
-        - API publique documentée
-        - API avec clé
-        - pas d'API connue
+        - documented public API
+        - API with a key
+        - no known API
     validations:
       required: true
   - type: input
     id: repo
     attributes:
-      label: Dépôt du connecteur
-      description: Si le connecteur existe déjà, l'adresse https de son dépôt.
+      label: Connector repository
+      description: If the connector already exists, the https address of its repository.
   - type: checkboxes
     id: checks
     attributes:
-      label: Avant d'envoyer
+      label: Before sending
       options:
-        - label: Le connecteur ne contourne aucune protection anti-robot de la boutique.
+        - label: The connector bypasses none of the shop's anti-bot protections.
           required: true
-        - label: S'il existe, « hddatatracker connector check » le déclare conforme.
+        - label: If it exists, "hddatatracker connector check" says it conforms.
