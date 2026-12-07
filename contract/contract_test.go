@@ -238,6 +238,12 @@ func TestCriteriaValidate(t *testing.T) {
 	if err := (Criteria{}).Validate(); err != nil {
 		t.Fatalf("critères vides refusés : %v", err)
 	}
+	// Une borne seule est une recherche valide : sans max, le min n'a rien à dépasser.
+	for _, c := range []Criteria{{CapacityGBMin: 12000}, {CapacityGBMax: 8000}} {
+		if err := c.Validate(); err != nil {
+			t.Errorf("borne de capacité seule refusée %+v : %v", c, err)
+		}
+	}
 
 	cases := []struct {
 		name string
