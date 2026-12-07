@@ -241,3 +241,44 @@ esac
 		})
 	}
 }
+
+// Aide, options, commandes inconnues et connecteurs impossibles à lancer : tout ce que la CLI
+// écrit est en français, y compris ce que cobra et le système produiraient en anglais.
+func TestCLISpeaksFrench(t *testing.T) {
+	dir := t.TempDir()
+	good := fakeConnector(t, dir, "3")
+	notExec := filepath.Join(dir, "not-exec")
+	if err := os.WriteFile(notExec, []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		args []string
+		code int
+		want string
+	}{
+		{"commande mal tapée", []string{"conector", "check", good}, 1, "commande \"conector\" inconnue, voulez-vous dire «\u202fconnector\u202f»\u202f?"},
+		{"commande inconnue", []string{"zzz"}, 1, `commande "zzz" inconnue`},
+		{"option sans valeur", []string{"connector", "check", good, "--criteria"}, 1, "l'option --criteria attend une valeur"},
+		{"option inconnue", []string{"connector", "check", good, "--bogus"}, 1, "option --bogus inconnue"},
+		{"option courte inconnue", []string{"-x"}, 1, "option -x inconnue"},
+		{"argument en trop pour version", []string{"version", "extra"}, 1, `argument "extra" en trop`},
+		{"aide d'un sujet inconnu", []string{"help", "conector"}, 1, `commande "conector" inconnue`},
+		{"connecteur absent", []string{"connector", "check", filepath.Join(dir, "nope")}, 1, "lancement impossible\u202f: fichier introuvable"},
+		{"connecteur non exécutable", []string{"connector", "check", notExec}, 1, "chmod +x"},
+		{"aide de la racine", []string{"--help"}, 0, "Commandes\u202f:"},
+		{"aide courte", []string{"-h"}, 0, "Utilisation\u202f:"},
+		{"racine sans commande", nil, 0, "Utilisation\u202f:"},
+		{"aide de check", []string{"connector", "check", "--help"}, 0, "--criteria fichier"},
+		{"commande help", []string{"help", "connector"}, 0, "check"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			code, out, errOut := run(c.args...)
+			if code != c.code || !strings.Contains(out+errOut, c.want) {
+				t.Fatalf("code %d, attendu %d et %q\nstdout : %s\nstderr : %s", code, c.code, c.want, out, errOut)
+			}
+			assertFrench(t, out+errOut)
+		})
+	}
+}

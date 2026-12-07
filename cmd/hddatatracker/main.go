@@ -46,12 +46,15 @@ func execute(args []string, stdout, stderr io.Writer) int {
 		Short:         "Cherche, compare et suit des disques durs",
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		Args:          subcommandArgs,
+		RunE:          func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	root.AddCommand(versionCmd(), connectorCmd())
+	inFrench(root)
 	if err := root.ExecuteContext(ctx); err != nil {
 		if !errors.Is(err, errNotConforming) {
 			fmt.Fprintf(stderr, "Erreur : %v\n", err)
@@ -68,7 +71,7 @@ func versionCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "version",
 		Short: "Affiche la version du cœur et celle du contrat des connecteurs",
-		Args:  cobra.NoArgs,
+		Args:  noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			_, err := fmt.Fprintf(cmd.OutOrStdout(), "hddatatracker %s (contrat %s)\n", version, contract.Version)
 			return err
@@ -78,17 +81,12 @@ func versionCmd() *cobra.Command {
 
 func connectorCmd() *cobra.Command {
 	// Sans RunE, cobra afficherait l'aide et sortirait avec le code 0 sur une sous-commande mal
-	// tapée : une CI qui appelle « connector chek » passerait sans rien vérifier.
+	// tapée (voir subcommandArgs).
 	group := &cobra.Command{
 		Use:   "connector",
 		Short: "Outils pour les connecteurs",
-		Args: func(_ *cobra.Command, args []string) error {
-			if len(args) > 0 {
-				return fmt.Errorf("sous-commande %q inconnue : hddatatracker connector check <chemin>", args[0])
-			}
-			return nil
-		},
-		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+		Args:  subcommandArgs,
+		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	var criteriaPath string
 	check := &cobra.Command{
@@ -126,7 +124,7 @@ func connectorCmd() *cobra.Command {
 			return nil
 		},
 	}
-	check.Flags().StringVar(&criteriaPath, "criteria", "", "fichier JSON de critères (par défaut, 5 annonces « disque dur NAS » livrables en France)")
+	check.Flags().StringVar(&criteriaPath, "criteria", "", "`fichier` JSON de critères (par défaut, 5 annonces « disque dur NAS » livrables en France)")
 	group.AddCommand(check)
 	return group
 }
