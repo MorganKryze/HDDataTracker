@@ -2,10 +2,14 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 const (
@@ -139,6 +143,62 @@ func TestConnectorCheckExitCode(t *testing.T) {
 			code, out, errOut := run("connector", "check", fakeConnector(t, t.TempDir(), "3"), "--criteria", file)
 			if code == 0 || out != "" || !strings.Contains(errOut, tc.want) || !strings.HasPrefix(errOut, "Erreur : ") {
 				t.Fatalf("code %d\nstdout : %s\nstderr : %s", code, out, errOut)
+			}
+		})
+	}
+}
+
+// waitPID attend que le faux connecteur écrive son pid dans file, 6 s au plus.
+func waitPID(t *testing.T, file string) int {
+	t.Helper()
+	for deadline := time.Now().Add(6 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		raw, _ := os.ReadFile(file)
+		if pid, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil && pid > 0 {
+			return pid
+		}
+	}
+	t.Fatalf("le connecteur n'a pas écrit son pid dans %s", file)
+	return 0
+}
+
+// Le connecteur tourne dans son propre groupe de processus : le signal reçu par la CLI doit
+// l'arrêter, sinon il survit orphelin et sans délai.
+func TestSignalStopsConnector(t *testing.T) {
+	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
+		t.Run(sig.String(), func(t *testing.T) {
+			dir := t.TempDir()
+			pidFile := filepath.Join(dir, "pid")
+			path := filepath.Join(dir, "connector")
+			script := `#!/bin/sh
+case "$1" in
+describe) echo '` + desc + `' ;;
+search) echo $$ >"` + pidFile + `"; exec sleep 30 ;;
+esac
+`
+			if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan int, 1)
+			go func() {
+				code, _, _ := run("connector", "check", path)
+				done <- code
+			}()
+
+			// Le pid écrit prouve que execute tourne déjà : le signal arrive après son abonnement.
+			pid := waitPID(t, pidFile)
+			if err := syscall.Kill(os.Getpid(), sig); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case code := <-done:
+				if code != 1 {
+					t.Fatalf("code %d après %v", code, sig)
+				}
+			case <-time.After(6 * time.Second):
+				t.Fatalf("la commande ne rend pas la main après %v", sig)
+			}
+			if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
+				t.Fatalf("connecteur %d encore vivant après %v : %v", pid, sig, err)
 			}
 		})
 	}

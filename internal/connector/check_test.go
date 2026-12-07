@@ -3,11 +3,15 @@ package connector
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/MorganKryze/HDDataTracker/contract"
 	"github.com/MorganKryze/HDDataTracker/internal/runner"
@@ -146,6 +150,42 @@ func TestCheckRefusesRelativePath(t *testing.T) {
 	r := Check(context.Background(), "connector", crit)
 	if r.OK() || len(r.Steps) != 1 || !strings.Contains(r.Steps[0].Detail, "absolu") {
 		t.Fatalf("chemin relatif accepté : %+v", r.Steps)
+	}
+}
+
+// waitPID attend que le faux connecteur écrive son pid dans file, 6 s au plus.
+func waitPID(t *testing.T, file string) int {
+	t.Helper()
+	for deadline := time.Now().Add(6 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		raw, _ := os.ReadFile(file)
+		if pid, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil && pid > 0 {
+			return pid
+		}
+	}
+	t.Fatalf("le connecteur n'a pas écrit son pid dans %s", file)
+	return 0
+}
+
+func TestCheckStopsConnectorWhenContextCancelled(t *testing.T) {
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	path := broken(t, `echo "$L1"; echo "$L2"`, `echo $$ >"`+pidFile+`"; exec sleep 30`)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan Report, 1)
+	go func() { done <- Check(ctx, path, crit) }()
+
+	pid := waitPID(t, pidFile)
+	cancel()
+	select {
+	case r := <-done:
+		if last := r.Steps[len(r.Steps)-1]; last.Name != "search" || last.OK {
+			t.Fatalf("attendu l'échec de search : %+v", r.Steps)
+		}
+	case <-time.After(6 * time.Second):
+		t.Fatal("Check ne rend pas la main après l'annulation du contexte")
+	}
+	if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
+		t.Fatalf("connecteur %d encore vivant après l'annulation : %v", pid, err)
 	}
 }
 
