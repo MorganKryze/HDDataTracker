@@ -25,23 +25,23 @@ import (
 )
 
 const (
-	testClientID     = "id-de-test"
-	testClientSecret = "secret-de-test-0123456789"
-	testToken        = "jeton-de-test-abcdef"
+	testClientID     = "test-client-id"
+	testClientSecret = "test-client-secret-0123456789"
+	testToken        = "jeton-de-test-abcdef" // the access_token of testdata/token.json
 )
 
-// paths sont les routes du faux eBay que les tests comptent.
+// paths are the fake eBay routes the tests count.
 var paths = []string{"/token", "/item_summary/search", "/item/"}
 
-// fake est un faux eBay servi en TLS : cfg pointe dessus, et chaque appel est compté par route.
+// fake is a fake eBay served over TLS: cfg points at it, and each call is counted per route.
 type fake struct {
 	cfg    config
 	mu     sync.Mutex
 	counts map[string]int
 }
 
-// newFake sert routes sur un serveur TLS de test. Une route "/item/" couvre toutes les adresses
-// qui commencent ainsi ; une adresse sans route répond 404.
+// newFake serves routes on a TLS test server. An "/item/" route covers every address starting
+// that way; an address with no route answers 404.
 func newFake(t *testing.T, routes map[string]http.HandlerFunc) *fake {
 	t.Helper()
 	f := &fake{counts: map[string]int{}}
@@ -79,7 +79,7 @@ func (f *fake) count(path string) int {
 	return f.counts[path]
 }
 
-// serveFile répond avec une réponse d'exemple de testdata et le statut donné.
+// serveFile answers with a sample response from testdata and the given status.
 func serveFile(t *testing.T, name string, status int) http.HandlerFunc {
 	t.Helper()
 	body, err := os.ReadFile(filepath.Join("testdata", name))
@@ -93,7 +93,7 @@ func serveFile(t *testing.T, name string, status int) http.HandlerFunc {
 	}
 }
 
-// call lance une opération comme le ferait le cœur et rend le code, stdout et stderr.
+// call runs an operation as the core would and returns the code, stdout and stderr.
 func call(t *testing.T, cfg config, op, input string) (code int, stdout, stderr string) {
 	t.Helper()
 	var out, errOut bytes.Buffer
@@ -101,7 +101,7 @@ func call(t *testing.T, cfg config, op, input string) (code int, stdout, stderr 
 	return code, out.String(), errOut.String()
 }
 
-// searchFixture sert le jeton et la recherche d'exemple.
+// searchFixture serves the sample token and search.
 func searchFixture(t *testing.T) *fake {
 	t.Helper()
 	return newFake(t, map[string]http.HandlerFunc{
@@ -110,28 +110,28 @@ func searchFixture(t *testing.T) *fake {
 	})
 }
 
-// searchIDs lance une recherche qui doit réussir, vérifie chaque ligne avec le contrat et rend
-// les ids dans l'ordre de la sortie, avec stdout et stderr.
+// searchIDs runs a search that must succeed, checks each line against the contract and returns
+// the ids in output order, with stdout and stderr.
 func searchIDs(t *testing.T, cfg config, criteria string) (ids []string, stdout, stderr string) {
 	t.Helper()
 	code, out, errOut := call(t, cfg, "search", criteria)
 	if code != contract.ExitOK {
-		t.Fatalf("search %s : code %d, stderr %q", criteria, code, errOut)
+		t.Fatalf("search %s: code %d, stderr %q", criteria, code, errOut)
 	}
 	ids = []string{}
 	sc := bufio.NewScanner(strings.NewReader(out))
 	for n := 1; sc.Scan(); n++ {
 		l, err := contract.DecodeListing(sc.Bytes())
 		if err != nil {
-			t.Fatalf("ligne %d refusée par le contrat : %v (%s)", n, err, sc.Text())
+			t.Fatalf("line %d refused by the contract: %v (%s)", n, err, sc.Text())
 		}
 		if slices.Contains(ids, l.ID) {
-			t.Fatalf("ligne %d : id %q déjà écrit", n, l.ID)
+			t.Fatalf("line %d: id %q already written", n, l.ID)
 		}
 		ids = append(ids, l.ID)
 	}
 	if err := sc.Err(); err != nil {
-		t.Fatalf("lecture de stdout : %v", err)
+		t.Fatalf("reading stdout: %v", err)
 	}
 	return ids, out, errOut
 }
@@ -139,7 +139,7 @@ func searchIDs(t *testing.T, cfg config, criteria string) (ids []string, stdout,
 func TestDescribeIsValid(t *testing.T) {
 	cfg := defaultConfig()
 	cfg.getenv = func(k string) string {
-		t.Errorf("describe lit la variable %s", k)
+		t.Errorf("describe reads variable %s", k)
 		return ""
 	}
 	code, out, errOut := call(t, cfg, "describe", "")
@@ -148,19 +148,19 @@ func TestDescribeIsValid(t *testing.T) {
 	}
 	d, err := contract.DecodeDescription([]byte(out))
 	if err != nil {
-		t.Fatalf("describe refusé par le contrat : %v", err)
+		t.Fatalf("describe refused by the contract: %v", err)
 	}
 	if d.Name != "ebay" || d.Contract != contract.Version {
-		t.Errorf("nom %q, contrat %q", d.Name, d.Contract)
+		t.Errorf("name %q, contract %q", d.Name, d.Contract)
 	}
 	if want := []string{"query", "conditions", "max_price", "ship_to", "limit"}; !slices.Equal(d.Criteria, want) {
-		t.Errorf("critères %v, attendu %v", d.Criteria, want)
+		t.Errorf("criteria %v, expected %v", d.Criteria, want)
 	}
 	if want := []contract.EnvVar{{Name: "EBAY_CLIENT_ID", Required: true}, {Name: "EBAY_CLIENT_SECRET", Required: true}}; !slices.Equal(d.Env, want) {
-		t.Errorf("variables %+v, attendu %+v", d.Env, want)
+		t.Errorf("variables %+v, expected %+v", d.Env, want)
 	}
 	if d.Limits != (contract.Limits{RequestsPerDay: 5000, MaxResults: 1000}) {
-		t.Errorf("limites %+v, attendu 5000 requêtes et 1000 résultats", d.Limits)
+		t.Errorf("limits %+v, expected 5000 requests and 1000 results", d.Limits)
 	}
 }
 
@@ -172,7 +172,7 @@ func TestSearchWithoutKeyExitsFive(t *testing.T) {
 			other = envClientSecret
 		}
 		for _, empty := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s vide %v", missing, empty), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s empty %v", missing, empty), func(t *testing.T) {
 				f := searchFixture(t)
 				env := map[string]string{other: values[other]}
 				if empty {
@@ -181,17 +181,17 @@ func TestSearchWithoutKeyExitsFive(t *testing.T) {
 				f.cfg.getenv = func(k string) string { return env[k] }
 				code, out, errOut := call(t, f.cfg, "search", `{"query":"12TB NAS"}`)
 				if code != contract.ExitNotConfigured || out != "" {
-					t.Fatalf("code %d, stdout %q ; attendu %d et rien", code, out, contract.ExitNotConfigured)
+					t.Fatalf("code %d, stdout %q ; expected %d and nothing", code, out, contract.ExitNotConfigured)
 				}
 				if !strings.Contains(errOut, missing) {
-					t.Errorf("stderr %q ne nomme pas %s", errOut, missing)
+					t.Errorf("stderr %q does not name %s", errOut, missing)
 				}
 				if strings.Contains(errOut, values[other]) {
-					t.Errorf("stderr montre la valeur de %s : %q", other, errOut)
+					t.Errorf("stderr shows the value of %s: %q", other, errOut)
 				}
 				for _, p := range paths {
 					if n := f.count(p); n != 0 {
-						t.Errorf("%d appels sur %s sans clé", n, p)
+						t.Errorf("%d calls to %s without a key", n, p)
 					}
 				}
 			})
@@ -201,11 +201,11 @@ func TestSearchWithoutKeyExitsFive(t *testing.T) {
 	f.cfg.getenv = func(string) string { return "" }
 	code, _, errOut := call(t, f.cfg, "search", `{"query":"12TB NAS"}`)
 	if code != contract.ExitNotConfigured || !strings.Contains(errOut, envClientID) || !strings.Contains(errOut, envClientSecret) {
-		t.Errorf("deux variables absentes : code %d, stderr %q", code, errOut)
+		t.Errorf("both variables missing: code %d, stderr %q", code, errOut)
 	}
 }
 
-// seenRequest garde ce que le faux eBay a reçu, lu par le test après la fin de run.
+// seenRequest keeps what the fake eBay received, read by the test once run is done.
 type seenRequest struct {
 	mu      sync.Mutex
 	token   *http.Request
@@ -256,24 +256,24 @@ func TestSearchSendsTokenRequestAndFilters(t *testing.T) {
 
 			tok := seen.token
 			if tok == nil {
-				t.Fatal("aucune demande de jeton")
+				t.Fatal("no token request")
 			}
 			if tok.Method != http.MethodPost || !strings.HasPrefix(tok.Header.Get("Content-Type"), "application/x-www-form-urlencoded") {
-				t.Errorf("jeton : %s %s", tok.Method, tok.Header.Get("Content-Type"))
+				t.Errorf("token: %s %s", tok.Method, tok.Header.Get("Content-Type"))
 			}
 			if !seen.basicOK || seen.user != testClientID || seen.pass != testClientSecret {
-				t.Error("jeton : identifiants absents ou faux dans l'en-tête Basic")
+				t.Error("token: credentials missing or wrong in the Basic header")
 			}
 			if seen.form.Get("grant_type") != "client_credentials" || seen.form.Get("scope") != "https://api.ebay.com/oauth/api_scope" {
-				t.Errorf("jeton : formulaire %v", seen.form)
+				t.Errorf("token: form %v", seen.form)
 			}
 
 			if len(seen.search) != 1 {
-				t.Fatalf("%d appels de recherche, attendu 1", len(seen.search))
+				t.Fatalf("%d search calls, expected 1", len(seen.search))
 			}
 			r := seen.search[0]
 			if r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer "+testToken {
-				t.Error("recherche : méthode ou jeton Bearer faux")
+				t.Error("search: wrong method or Bearer token")
 			}
 			for h, want := range map[string]string{
 				"X-EBAY-C-MARKETPLACE-ID": "EBAY_FR",
@@ -281,17 +281,17 @@ func TestSearchSendsTokenRequestAndFilters(t *testing.T) {
 				"X-EBAY-C-ENDUSERCTX":     "contextualLocation=country%3D" + c.shipTo,
 			} {
 				if got := r.Header.Get(h); got != want {
-					t.Errorf("en-tête %s = %q, attendu %q", h, got, want)
+					t.Errorf("header %s = %q, expected %q", h, got, want)
 				}
 			}
 			q := r.URL.Query()
 			for k, want := range map[string]string{"q": "12TB NAS", "limit": "200", "offset": "0", "filter": c.filter} {
 				if got := q.Get(k); got != want {
-					t.Errorf("paramètre %s = %q, attendu %q", k, got, want)
+					t.Errorf("parameter %s = %q, expected %q", k, got, want)
 				}
 			}
 			if q.Has("sort") {
-				t.Errorf("tri demandé : %q", q.Get("sort"))
+				t.Errorf("sort requested: %q", q.Get("sort"))
 			}
 		})
 	}
@@ -302,17 +302,17 @@ func TestSearchWritesOnlyValidListings(t *testing.T) {
 	ids, out, _ := searchIDs(t, f.cfg, `{"query":"12TB NAS"}`)
 	want := []string{"v1|110000000001|0", "v1|110000000002|0", "v1|110000000003|0", "v1|110000000004|0", "v1|110000000005|0", "v1|110000000010|0"}
 	if !slices.Equal(ids, want) {
-		t.Errorf("ids %v, attendu %v", ids, want)
+		t.Errorf("ids %v, expected %v", ids, want)
 	}
 	if strings.Contains(out, "seller") || strings.Contains(out, "vendeur-exemple") {
-		t.Errorf("le vendeur est émis : %s", out)
+		t.Errorf("the seller is written: %s", out)
 	}
 	if strings.Contains(out, `<`) || strings.Contains(out, `&`) {
-		t.Errorf("échappement HTML dans la sortie : %s", out)
+		t.Errorf("HTML escaping in the output: %s", out)
 	}
 }
 
-// skipLine rend la ligne de stderr qui écarte id, ou "".
+// skipLine returns the stderr line that skips id, or "".
 func skipLine(stderr, id string) string {
 	for _, line := range strings.Split(stderr, "\n") {
 		if strings.Contains(line, id) {
@@ -332,23 +332,23 @@ func TestSearchSkipsUnusableItems(t *testing.T) {
 		"v1|110000000009|0": "condition",
 	} {
 		if line := skipLine(errOut, id); !strings.Contains(line, reason) {
-			t.Errorf("%s : ligne %q ne dit pas %s", id, line, reason)
+			t.Errorf("%s: line %q does not say %s", id, line, reason)
 		}
 	}
 	for _, total := range []string{"variants 1", "amount 1", "text 1", "condition 1"} {
 		if !strings.Contains(errOut, total) {
-			t.Errorf("stderr %q sans le total %q", errOut, total)
+			t.Errorf("stderr %q without the total %q", errOut, total)
 		}
 	}
 
-	// Le même article revient à la page suivante : il n'est écrit qu'une fois.
+	// The same item comes back on the next page: it is written once.
 	f = duplicatePages(t)
 	ids, _, errOut := searchIDs(t, f.cfg, `{"query":"12TB NAS"}`)
 	if !slices.Equal(ids, []string{"v1|110000000001|0"}) {
-		t.Errorf("ids %v, attendu un seul v1|110000000001|0", ids)
+		t.Errorf("ids %v, expected v1|110000000001|0 once", ids)
 	}
 	if f.count("/item_summary/search") != 2 || !strings.Contains(errOut, "duplicate 1") {
-		t.Errorf("%d pages, stderr %q ; attendu 2 pages et un doublon", f.count("/item_summary/search"), errOut)
+		t.Errorf("%d pages, stderr %q; expected 2 pages and one duplicate", f.count("/item_summary/search"), errOut)
 	}
 }
 
@@ -371,8 +371,8 @@ func duplicatePages(t *testing.T) *fake {
 	})
 }
 
-// generated sert des pages fabriquées selon offset et limit, sur 10 000 articles. usable à
-// false rend des articles à variantes, tous écartés.
+// generated serves pages built from offset and limit, over 10,000 items. usable set to false
+// returns items with variants, all skipped.
 func generated(t *testing.T, usable bool) *fake {
 	t.Helper()
 	return newFake(t, map[string]http.HandlerFunc{
@@ -428,17 +428,17 @@ func TestSearchPaginatesToLimit(t *testing.T) {
 		f := generated(t, true)
 		ids, _, _ := searchIDs(t, f.cfg, c.criteria)
 		if len(ids) != c.lines || f.count("/item_summary/search") != c.calls {
-			t.Errorf("%s : %d lignes en %d appels, attendu %d en %d", c.criteria, len(ids), f.count("/item_summary/search"), c.lines, c.calls)
+			t.Errorf("%s: %d lines in %d calls, expected %d in %d", c.criteria, len(ids), f.count("/item_summary/search"), c.lines, c.calls)
 		}
-		// Les ids gardés sont les premiers, dans l'ordre d'eBay.
+		// The ids kept are the first ones, in eBay order.
 		for i, id := range ids {
 			if want := fmt.Sprintf("v1|2%011d|0", i); id != want {
-				t.Fatalf("%s : ligne %d id %s, attendu %s", c.criteria, i, id, want)
+				t.Fatalf("%s: line %d id %s, expected %s", c.criteria, i, id, want)
 			}
 		}
 	}
 
-	// limit 250 : la seconde page commence à l'offset 200.
+	// limit 250: the second page starts at offset 200.
 	var mu sync.Mutex
 	var offsets []string
 	f := generated(t, true)
@@ -453,22 +453,22 @@ func TestSearchPaginatesToLimit(t *testing.T) {
 	})
 	searchIDs(t, f.cfg, `{"query":"12TB NAS","limit":250}`)
 	if !slices.Equal(offsets, []string{"0", "200"}) {
-		t.Errorf("offsets %v, attendu [0 200]", offsets)
+		t.Errorf("offsets %v, expected [0 200]", offsets)
 	}
 
-	// Tout est écarté : une page de plus que limit / 200, pas davantage.
+	// Everything is skipped: one page more than limit / 200, no more.
 	for criteria, calls := range map[string]int{`{"query":"12TB NAS"}`: 2, `{"query":"12TB NAS","limit":250}`: 3} {
 		f = generated(t, false)
 		if ids, _, _ := searchIDs(t, f.cfg, criteria); len(ids) != 0 || f.count("/item_summary/search") != calls {
-			t.Errorf("%s tout écarté : %d lignes en %d appels, attendu 0 en %d", criteria, len(ids), f.count("/item_summary/search"), calls)
+			t.Errorf("%s all skipped: %d lines in %d calls, expected 0 in %d", criteria, len(ids), f.count("/item_summary/search"), calls)
 		}
 	}
 
-	// Sans next, une seule page même si limit n'est pas atteinte.
+	// Without next, a single page even if limit is not reached.
 	f = searchFixture(t)
 	searchIDs(t, f.cfg, `{"query":"12TB NAS","limit":1000}`)
 	if n := f.count("/item_summary/search"); n != 1 {
-		t.Errorf("sans next : %d appels, attendu 1", n)
+		t.Errorf("without next: %d calls, expected 1", n)
 	}
 }
 
@@ -476,8 +476,8 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-// blocked bloque jusqu'à la fin du test ou l'abandon de la demande. Le corps est lu d'abord :
-// sans cela, le serveur ne voit pas le client raccrocher et Close attendrait la fin du test.
+// blocked blocks until the test ends or the request is dropped. The body is read first:
+// otherwise the server does not see the client hang up and Close would wait for the test to end.
 func blocked(t *testing.T) http.HandlerFunc {
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
@@ -490,14 +490,14 @@ func blocked(t *testing.T) http.HandlerFunc {
 	}
 }
 
-// padded rend un JSON valide de recherche vide, complété d'espaces jusqu'à size octets.
+// padded returns a valid empty search JSON, padded with spaces up to size bytes.
 func padded(size int) []byte {
 	body := []byte(`{"total":0,"itemSummaries":[]}`)
 	return append(body, bytes.Repeat([]byte(" "), size-len(body))...)
 }
 
-// failure est un cas d'échec de la recherche : le faux eBay, le code attendu et une vérification
-// de plus sur le faux une fois run fini.
+// failure is a failed search: the fake eBay, the expected code and one more check on the fake
+// once run is done.
 type failure struct {
 	name    string
 	routes  func(t *testing.T) map[string]http.HandlerFunc
@@ -528,13 +528,13 @@ func failures() []failure {
 	}
 	noSearch := func(t *testing.T, f *fake) {
 		if n := f.count("/item_summary/search"); n != 0 {
-			t.Errorf("%d recherches après un refus du jeton", n)
+			t.Errorf("%d searches after the token was refused", n)
 		}
 	}
 	return []failure{
-		{"jeton refusé 401", tokenOnly("token_invalid_client.json", http.StatusUnauthorized), contract.ExitNotConfigured, "credentials", noSearch},
-		{"jeton refusé 400", tokenOnly("token_invalid_client.json", http.StatusBadRequest), contract.ExitNotConfigured, "credentials", noSearch},
-		{"jeton 500", tokenOnly("error_500.json", http.StatusInternalServerError), contract.ExitError, "500", noSearch},
+		{"token refused 401", tokenOnly("token_invalid_client.json", http.StatusUnauthorized), contract.ExitNotConfigured, "credentials", noSearch},
+		{"token refused 400", tokenOnly("token_invalid_client.json", http.StatusBadRequest), contract.ExitNotConfigured, "credentials", noSearch},
+		{"token 500", tokenOnly("error_500.json", http.StatusInternalServerError), contract.ExitError, "500", noSearch},
 		{"token 429", tokenOnly("error_429.json", http.StatusTooManyRequests), contract.ExitRateLimited, "429", func(t *testing.T, f *fake) {
 			noSearch(t, f)
 			if n := f.count("/token"); n != 1 {
@@ -557,30 +557,30 @@ func failures() []failure {
 				"/item_summary/search": serveFile(t, "search.json", http.StatusOK),
 			}
 		}, contract.ExitError, "302", noSearch},
-		{"recherche 429", withToken(func(t *testing.T) http.HandlerFunc {
+		{"search 429", withToken(func(t *testing.T) http.HandlerFunc {
 			return serveFile(t, "error_429.json", http.StatusTooManyRequests)
 		}), contract.ExitRateLimited, "429", func(t *testing.T, f *fake) {
 			if n := f.count("/item_summary/search"); n != 1 {
-				t.Errorf("%d appels après un 429, attendu 1 sans nouvelle tentative", n)
+				t.Errorf("%d calls after a 429, expected 1 with no retry", n)
 			}
 		}},
-		{"recherche 500", withToken(func(t *testing.T) http.HandlerFunc {
+		{"search 500", withToken(func(t *testing.T) http.HandlerFunc {
 			return serveFile(t, "error_500.json", http.StatusInternalServerError)
 		}), contract.ExitError, "12000", nil},
-		{"redirection", withToken(func(*testing.T) http.HandlerFunc {
+		{"redirect", withToken(func(*testing.T) http.HandlerFunc {
 			return func(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, "/item/v1|1|0", http.StatusFound)
 			}
 		}), contract.ExitError, "302", func(t *testing.T, f *fake) {
 			if n := f.count("/item/"); n != 0 {
-				t.Errorf("redirection suivie : %d appels sur la cible", n)
+				t.Errorf("redirect followed: %d calls to the target", n)
 			}
 		}},
-		{"corps de 4 Mio plus 1 octet", withToken(func(*testing.T) http.HandlerFunc {
+		{"body of 4 MiB plus 1 byte", withToken(func(*testing.T) http.HandlerFunc {
 			body := padded(maxBody + 1)
 			return func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }
 		}), contract.ExitError, "4 MiB", nil},
-		{"corps sans fin", withToken(func(*testing.T) http.HandlerFunc {
+		{"endless body", withToken(func(*testing.T) http.HandlerFunc {
 			return func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte(`{"total":0,"itemSummaries":[]}`))
 				chunk := bytes.Repeat([]byte(" "), 64<<10)
@@ -591,8 +591,8 @@ func failures() []failure {
 				}
 			}
 		}), contract.ExitError, "4 MiB", nil},
-		{"serveur bloqué", withToken(blocked), contract.ExitError, "timeout", nil},
-		{"jeton bloqué", func(t *testing.T) map[string]http.HandlerFunc {
+		{"server stuck", withToken(blocked), contract.ExitError, "timeout", nil},
+		{"token stuck", func(t *testing.T) map[string]http.HandlerFunc {
 			return map[string]http.HandlerFunc{"/token": blocked(t)}
 		}, contract.ExitError, "timeout", noSearch},
 	}
@@ -605,13 +605,13 @@ func TestSearchErrorsMapToExitCodes(t *testing.T) {
 			start := time.Now()
 			code, out, errOut := call(t, f.cfg, "search", `{"query":"12TB NAS"}`)
 			if elapsed := time.Since(start); elapsed > 4*time.Second {
-				t.Errorf("fini en %v, attendu moins de 4 s", elapsed)
+				t.Errorf("done in %v, expected under 4 s", elapsed)
 			}
 			if code != c.code || out != "" {
-				t.Errorf("code %d, stdout %q ; attendu %d et rien", code, out, c.code)
+				t.Errorf("code %d, stdout %q ; expected %d and nothing", code, out, c.code)
 			}
 			if !strings.Contains(errOut, c.message) {
-				t.Errorf("stderr %q ne contient pas %q", errOut, c.message)
+				t.Errorf("stderr %q does not hold %q", errOut, c.message)
 			}
 			if c.check != nil {
 				c.check(t, f)
@@ -619,14 +619,14 @@ func TestSearchErrorsMapToExitCodes(t *testing.T) {
 		})
 	}
 
-	// Un corps de 4 Mio pile reste lu.
+	// A body of exactly 4 MiB is still read.
 	body := padded(maxBody)
 	f := newFake(t, map[string]http.HandlerFunc{
 		"/token":               serveFile(t, "token.json", http.StatusOK),
 		"/item_summary/search": func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) },
 	})
 	if code, _, errOut := call(t, f.cfg, "search", `{"query":"12TB NAS"}`); code != contract.ExitOK {
-		t.Errorf("corps de 4 Mio : code %d, stderr %q", code, errOut)
+		t.Errorf("body of 4 MiB: code %d, stderr %q", code, errOut)
 	}
 }
 
@@ -637,18 +637,18 @@ func TestStderrNeverHoldsSecrets(t *testing.T) {
 			f := newFake(t, c.routes(t))
 			_, _, errOut := call(t, f.cfg, "search", `{"query":"12TB NAS"}`)
 			if errOut == "" {
-				t.Fatal("stderr vide sur un échec")
+				t.Fatal("empty stderr on a failure")
 			}
 			for _, s := range secrets {
 				if strings.Contains(errOut, s) {
-					t.Errorf("stderr contient %q : %q", s, errOut)
+					t.Errorf("stderr holds %q: %q", s, errOut)
 				}
 			}
 		})
 	}
 }
 
-// ebayError sert un corps d'erreur eBay en 500 sur la recherche, après un jeton accordé.
+// ebayError serves an eBay error body with a 500 on the search, after a granted token.
 func ebayError(t *testing.T, body []byte) *fake {
 	t.Helper()
 	return newFake(t, map[string]http.HandlerFunc{
@@ -670,22 +670,22 @@ func TestEbayErrorMessageIsCutAt200Characters(t *testing.T) {
 	f := ebayError(t, body)
 	code, _, errOut := call(t, f.cfg, "search", `{"query":"12TB NAS"}`)
 	if code != contract.ExitError {
-		t.Errorf("code %d, attendu %d", code, contract.ExitError)
+		t.Errorf("code %d, expected %d", code, contract.ExitError)
 	}
 	for _, want := range []string{"500", "12001", strings.Repeat("ø", 200) + "…"} {
 		if !strings.Contains(errOut, want) {
-			t.Errorf("stderr %q ne contient pas %q", errOut, want)
+			t.Errorf("stderr %q does not hold %q", errOut, want)
 		}
 	}
 	if strings.Contains(errOut, strings.Repeat("ø", 201)) {
-		t.Errorf("message de plus de 200 caractères sur stderr : %q", errOut)
+		t.Errorf("message over 200 characters on stderr: %q", errOut)
 	}
 }
 
 func TestEbayErrorNeverQuotesTheWholeBody(t *testing.T) {
-	const marker = "MARQUEUR-HORS-MESSAGE"
+	const marker = "MARKER-OUTSIDE-MESSAGE"
 	structured, err := json.Marshal(map[string]any{"errors": []map[string]any{
-		{"errorId": 12002, "domain": marker, "category": marker, "longMessage": marker, "message": "panne"},
+		{"errorId": 12002, "domain": marker, "category": marker, "longMessage": marker, "message": "outage"},
 		{"errorId": 12003, "message": marker},
 	}})
 	if err != nil {
@@ -696,19 +696,19 @@ func TestEbayErrorNeverQuotesTheWholeBody(t *testing.T) {
 		body []byte
 		want string
 	}{
-		{"liste errors", structured, "12002"},
+		{"errors list", structured, "12002"},
 		{"page HTML", []byte("<html><body>" + marker + "</body></html>"), "500"},
-		{"JSON sans errors", []byte(`{"detail":"` + marker + `"}`), "500"},
+		{"JSON without errors", []byte(`{"detail":"` + marker + `"}`), "500"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f := ebayError(t, c.body)
 			code, _, errOut := call(t, f.cfg, "search", `{"query":"12TB NAS"}`)
 			if code != contract.ExitError || !strings.Contains(errOut, c.want) {
-				t.Errorf("code %d, stderr %q ; attendu %d et %q", code, errOut, contract.ExitError, c.want)
+				t.Errorf("code %d, stderr %q; expected %d and %q", code, errOut, contract.ExitError, c.want)
 			}
 			if strings.Contains(errOut, marker) {
-				t.Errorf("stderr cite le corps hors du premier message : %q", errOut)
+				t.Errorf("stderr quotes the body beyond the first message: %q", errOut)
 			}
 		})
 	}
@@ -908,16 +908,16 @@ func TestBadInputExitsTwo(t *testing.T) {
 func TestDefaultConfigTargetsEbayOverHTTPS(t *testing.T) {
 	cfg := defaultConfig()
 	if cfg.tokenURL != "https://api.ebay.com/identity/v1/oauth2/token" || cfg.apiURL != "https://api.ebay.com/buy/browse/v1" {
-		t.Errorf("adresses %s et %s", cfg.tokenURL, cfg.apiURL)
+		t.Errorf("addresses %s and %s", cfg.tokenURL, cfg.apiURL)
 	}
 	if cfg.searchTimeout != 50*time.Second || cfg.getTimeout != 15*time.Second {
-		t.Errorf("délais %v et %v, attendu 50 s et 15 s", cfg.searchTimeout, cfg.getTimeout)
+		t.Errorf("timeouts %v and %v, expected 50 s and 15 s", cfg.searchTimeout, cfg.getTimeout)
 	}
 	if cfg.client == nil || cfg.client.CheckRedirect == nil {
-		t.Fatal("client sans refus de redirection")
+		t.Fatal("client that does not refuse redirects")
 	}
-	req := httptest.NewRequest(http.MethodGet, "https://ailleurs.example/", nil)
+	req := httptest.NewRequest(http.MethodGet, "https://elsewhere.example/", nil)
 	if err := cfg.client.CheckRedirect(req, nil); err != http.ErrUseLastResponse {
-		t.Errorf("redirection : %v, attendu http.ErrUseLastResponse", err)
+		t.Errorf("redirect: %v, expected http.ErrUseLastResponse", err)
 	}
 }

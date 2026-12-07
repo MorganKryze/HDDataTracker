@@ -11,9 +11,9 @@ import (
 	"github.com/MorganKryze/HDDataTracker/contract"
 )
 
-// get lit une annonce par son id et l'écrit sur une ligne. Seuls un id hors de la forme eBay et
-// un 404 rendent errNotFound : le cœur retire alors l'annonce. Un 400, un 409, une panne, un
-// délai ou un autre id renvoyé ne prouvent pas qu'elle a disparu, et la retirer serait faux.
+// get reads a listing by its id and writes it on one line. Only an id outside the eBay form and a
+// 404 return errNotFound: the core then removes the listing. A 400, a 409, an outage, a timeout or
+// another id returned do not prove it is gone, and removing it would be wrong.
 func get(ctx context.Context, stdin io.Reader, stdout io.Writer, cfg config) error {
 	var req contract.GetRequest
 	if err := readJSON(stdin, &req); err != nil {
@@ -22,7 +22,7 @@ func get(ctx context.Context, stdin io.Reader, stdout io.Writer, cfg config) err
 	if req.ID == "" {
 		return fmt.Errorf("%w: empty id field", errBadInput)
 	}
-	// Un id qu'eBay n'a pas pu donner ne désigne aucune annonce : inutile de l'appeler.
+	// An id eBay could not have given names no listing: no need to call it.
 	if !itemIDRe.MatchString(req.ID) {
 		return fmt.Errorf("%w: id %q outside the v1|n|n form", errNotFound, req.ID)
 	}

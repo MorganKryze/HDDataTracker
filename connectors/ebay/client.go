@@ -27,8 +27,8 @@ type config struct {
 	getTimeout    time.Duration
 }
 
-// defaultConfig vise l'API eBay de production. Les délais restent sous ceux du cœur (60 s et
-// 20 s), pour sortir avec un message clair avant qu'il ne tue le processus.
+// defaultConfig targets the production eBay API. The timeouts stay under the core's (60 s and
+// 20 s), so the connector exits with a clear message before the core kills it.
 func defaultConfig() config {
 	return config{
 		getenv:        os.Getenv,
@@ -40,10 +40,9 @@ func defaultConfig() config {
 	}
 }
 
-// newHTTPClient rend un client qui ne suit aucune redirection : la suivre renverrait l'en-tête
-// d'autorisation, identifiants ou jeton, vers une adresse que le code n'a pas choisie. Un 3xx
-// devient une réponse en erreur. Aucun Timeout : le contexte de l'opération borne tous les appels
-// ensemble.
+// newHTTPClient returns a client that follows no redirect: following one would send the
+// Authorization header, credentials or token, to an address the code did not choose. A 3xx becomes
+// an error response. No Timeout: the operation context bounds all calls together.
 func newHTTPClient(rt http.RoundTripper) *http.Client {
 	return &http.Client{
 		Transport: rt,
@@ -53,8 +52,8 @@ func newHTTPClient(rt http.RoundTripper) *http.Client {
 	}
 }
 
-// apiError est une réponse non 2xx d'eBay. Elle ne cite que le statut, l'errorId et le message
-// coupé, jamais le corps entier.
+// apiError is a non-2xx eBay response. It quotes only the status, the errorId and the cut
+// message, never the whole body.
 type apiError struct {
 	Status, ErrorID int
 	Message         string
@@ -78,7 +77,7 @@ func cutRunes(s string, n int) string {
 	return string([]rune(s)[:n]) + "…"
 }
 
-// newAPIError lit la liste errors d'une réponse eBay, si elle en a une.
+// newAPIError reads the errors list of an eBay response, if it has one.
 func newAPIError(status int, body []byte) *apiError {
 	var resp struct {
 		Errors []struct {
@@ -93,16 +92,16 @@ func newAPIError(status int, body []byte) *apiError {
 	return e
 }
 
-// session porte le jeton d'application d'une exécution. Il ne vit qu'en mémoire et se perd à la
-// sortie : jamais écrit sur disque, ni sur stderr, ni dans une erreur. Un jeton par exécution
-// coûte un appel, et aucun secret ne reste sur la machine.
+// session holds the application token of one run. It lives in memory only and is lost on exit:
+// never written to disk, to stderr or into an error. One token per run costs a call, and no
+// secret stays on the machine.
 type session struct {
 	cfg   config
 	token string
 }
 
-// newSession lit les identifiants et demande un jeton d'application. Une variable absente ou vide
-// arrête tout avant le moindre appel, en la nommant sans montrer aucune valeur.
+// newSession reads the credentials and requests an application token. A missing or empty
+// variable stops everything before any call, naming it without showing any value.
 func newSession(ctx context.Context, cfg config) (*session, error) {
 	id, secret := cfg.getenv(envClientID), cfg.getenv(envClientSecret)
 	var missing []string
@@ -151,8 +150,8 @@ func newSession(ctx context.Context, cfg config) (*session, error) {
 	return &session{cfg: cfg, token: tok.AccessToken}, nil
 }
 
-// getJSON lit path sous l'API Browse sur EBAY_FR, livraison vers shipTo, et décode la réponse
-// dans v. Un 429 rend errRateLimited, sans nouvelle tentative ; un autre statut non 2xx, une
+// getJSON reads path under the Browse API on EBAY_FR, shipping to shipTo, and decodes the
+// response into v. A 429 returns errRateLimited with no retry; any other non-2xx status, an
 // *apiError.
 func (s *session) getJSON(ctx context.Context, path string, q url.Values, shipTo string, v any) error {
 	u := s.cfg.apiURL + path
@@ -184,9 +183,8 @@ func (s *session) getJSON(ctx context.Context, path string, q url.Values, shipTo
 	return nil
 }
 
-// send envoie req et lit au plus maxBody octets de la réponse : une réponse plus grande est une
-// erreur, pas une annonce tronquée. Le message d'erreur ne reprend jamais la demande ni ses
-// en-têtes.
+// send sends req and reads at most maxBody bytes of the response: a larger response is an
+// error, not a cut listing. The error message never repeats the request or its headers.
 func send(client *http.Client, req *http.Request) (int, []byte, error) {
 	resp, err := client.Do(req)
 	if err != nil {
@@ -203,8 +201,8 @@ func send(client *http.Client, req *http.Request) (int, []byte, error) {
 	return resp.StatusCode, body, nil
 }
 
-// netError décrit un échec réseau sans l'adresse complète que *url.Error recopie : seul l'hôte
-// est cité.
+// netError describes a network failure without the full address *url.Error copies: only the
+// host is quoted.
 func netError(host string, err error) error {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Errorf("timeout reaching %s", host)

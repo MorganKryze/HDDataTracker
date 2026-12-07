@@ -12,12 +12,12 @@ import (
 	"github.com/MorganKryze/HDDataTracker/contract"
 )
 
-// maxLoggedRows borne les annonces journalisées par l'épreuve : assez pour juger à l'œil.
+// maxLoggedRows caps the listings the proof logs: enough to judge by eye.
 const maxLoggedRows = 20
 
-// checkSearchOutput vérifie la sortie d'une recherche comme le cœur : chaque ligne passe le
-// contrat, aucun id ne revient, au moins une annonce, prix en euros. Elle journalise les
-// premières annonces et les rend dans l'ordre de la sortie.
+// checkSearchOutput checks a search output as the core does: each line passes the contract, no id
+// comes back, at least one listing, prices in euros. It logs the first listings and returns them
+// in output order.
 func checkSearchOutput(t testing.TB, out string) []contract.Listing {
 	t.Helper()
 	var listings []contract.Listing
@@ -26,22 +26,22 @@ func checkSearchOutput(t testing.TB, out string) []contract.Listing {
 	for n := 1; sc.Scan(); n++ {
 		l, err := contract.DecodeListing(sc.Bytes())
 		if err != nil {
-			t.Fatalf("ligne %d refusée par le contrat\u202f: %v", n, err)
+			t.Fatalf("line %d refused by the contract: %v", n, err)
 		}
 		if slices.Contains(ids, l.ID) {
-			t.Fatalf("ligne %d\u202f: id %q déjà écrit", n, l.ID)
+			t.Fatalf("line %d: id %q already written", n, l.ID)
 		}
 		if l.Price.Currency != "EUR" {
-			t.Fatalf("ligne %d\u202f: prix en %s, attendu EUR", n, l.Price.Currency)
+			t.Fatalf("line %d: price in %s, expected EUR", n, l.Price.Currency)
 		}
 		ids = append(ids, l.ID)
 		listings = append(listings, l)
 	}
 	if err := sc.Err(); err != nil {
-		t.Fatalf("lecture de stdout\u202f: %v", err)
+		t.Fatalf("reading stdout: %v", err)
 	}
 	if len(listings) == 0 {
-		t.Fatal("aucune annonce écrite")
+		t.Fatal("no listing written")
 	}
 	for _, l := range listings[:min(len(listings), maxLoggedRows)] {
 		t.Log(formatRow(l))
@@ -49,22 +49,19 @@ func checkSearchOutput(t testing.TB, out string) []contract.Listing {
 	return listings
 }
 
-// formatRow rend une annonce sur une ligne lisible : id, prix, livraison, état et titre.
+// formatRow writes a listing on one readable line: id, price, shipping, condition and title.
 func formatRow(l contract.Listing) string {
-	shipping := "livraison inconnue"
+	shipping := "shipping unknown"
 	if l.Shipping != nil {
-		shipping = "livraison " + formatMoney(*l.Shipping)
+		shipping = "shipping " + formatMoney(*l.Shipping)
 	}
 	return fmt.Sprintf("%s  %s  %s  %s  %s", l.ID, formatMoney(l.Price), shipping, l.Condition, l.Title)
 }
 
-// formatMoney écrit un montant en centimes avec la virgule décimale : 18990 EUR donne 189,90 €.
+// formatMoney writes an amount in cents with a decimal point and its currency: 18990 EUR gives
+// 189.90 EUR.
 func formatMoney(m contract.Money) string {
-	unit := m.Currency
-	if unit == "EUR" {
-		unit = "€"
-	}
-	return fmt.Sprintf("%d,%02d %s", m.Amount/100, m.Amount%100, unit)
+	return fmt.Sprintf("%d.%02d %s", m.Amount/100, m.Amount%100, m.Currency)
 }
 
 func TestProofOnFixtures(t *testing.T) {
@@ -75,7 +72,7 @@ func TestProofOnFixtures(t *testing.T) {
 	f := searchFixture(t)
 	code, out, errOut := call(t, f.cfg, "search", string(criteria))
 	if code != contract.ExitOK {
-		t.Fatalf("search : code %d, stderr %q", code, errOut)
+		t.Fatalf("search: code %d, stderr %q", code, errOut)
 	}
 	listings := checkSearchOutput(t, out)
 	ids := make([]string, 0, len(listings))
@@ -87,15 +84,15 @@ func TestProofOnFixtures(t *testing.T) {
 		"v1|110000000004|0", "v1|110000000005|0", "v1|110000000010|0",
 	}
 	if !slices.Equal(ids, want) {
-		t.Fatalf("ids %v, attendu %v", ids, want)
+		t.Fatalf("ids %v, expected %v", ids, want)
 	}
 
 	row := formatRow(listings[1])
-	wantRow := `v1|110000000002|0  149,00 €  livraison 9,90 €  used  Disque dur NAS 12 To 3,5" SATA exemple 2`
+	wantRow := `v1|110000000002|0  149.00 EUR  shipping 9.90 EUR  used  Disque dur NAS 12 To 3,5" SATA exemple 2`
 	if row != wantRow {
-		t.Errorf("ligne %q, attendu %q", row, wantRow)
+		t.Errorf("row %q, expected %q", row, wantRow)
 	}
-	if row := formatRow(listings[2]); !strings.Contains(row, "livraison inconnue") {
-		t.Errorf("livraison nil : ligne %q sans « livraison inconnue »", row)
+	if row := formatRow(listings[2]); !strings.Contains(row, "shipping unknown") {
+		t.Errorf("nil shipping: row %q without \"shipping unknown\"", row)
 	}
 }

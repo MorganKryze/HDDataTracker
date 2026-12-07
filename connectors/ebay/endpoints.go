@@ -4,11 +4,11 @@ package main
 
 import "github.com/MorganKryze/HDDataTracker/contract"
 
-// buildEnv déclare les identifiants eBay, que le cœur transmet au connecteur.
+// buildEnv declares the eBay credentials, which the core passes to the connector.
 var buildEnv = []contract.EnvVar{
 	{Name: envClientID, Required: true},
 	{Name: envClientSecret, Required: true},
 }
 
-// buildEndpoints garde les adresses eBay fixes : aucune variable ne les change dans ce build.
+// buildEndpoints keeps the eBay addresses fixed: no variable changes them in this build.
 func buildEndpoints(cfg config) (config, error) { return cfg, nil }

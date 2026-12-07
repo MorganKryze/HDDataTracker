@@ -10,24 +10,24 @@ import (
 	"github.com/MorganKryze/HDDataTracker/contract"
 )
 
-// envDemoBaseURL donne l'adresse du faux eBay local. Elle n'existe que sous le tag ebaydemo.
+// envDemoBaseURL gives the address of the local fake eBay. It exists only under the ebaydemo tag.
 const envDemoBaseURL = "EBAY_DEMO_BASE_URL"
 
-// demoCredential remplace l'identifiant et le secret eBay dans ce build. Le faux eBay accepte
-// toute valeur non vide.
+// demoCredential replaces the eBay id and secret in this build. The fake eBay accepts any
+// non-empty value.
 const demoCredential = "demo"
 
-// buildEnv ne déclare que l'adresse du faux eBay : sans elle, le cœur ne la transmettrait pas.
-// Les identifiants ne sont pas déclarés, donc le cœur ne transmet jamais la vraie clé à ce build.
+// buildEnv declares only the fake eBay address: without it, the core would not pass it on. The
+// credentials are not declared, so the core never passes the real key to this build.
 var buildEnv = []contract.EnvVar{{Name: envDemoBaseURL, Required: true}}
 
-// demoBaseRe n'admet que 127.0.0.1 en http, sans chemin ni identifiants : les identifiants,
-// même factices, ne peuvent pas partir vers un hôte distant.
+// demoBaseRe accepts only 127.0.0.1 over http, with no path and no userinfo: credentials, even
+// placeholder ones, cannot go to a remote host.
 var demoBaseRe = regexp.MustCompile(`^http://127\.0\.0\.1:([0-9]{1,5})$`)
 
-// buildEndpoints remplace les adresses eBay par celles du faux eBay local, et les identifiants
-// par demoCredential : une vraie clé exportée dans le shell n'est jamais lue, même quand le
-// binaire est lancé à la main.
+// buildEndpoints replaces the eBay addresses with those of the local fake eBay, and the
+// credentials with demoCredential: a real key exported in the shell is never read, even when the
+// binary is run by hand.
 func buildEndpoints(cfg config) (config, error) {
 	base := cfg.getenv(envDemoBaseURL)
 	m := demoBaseRe.FindStringSubmatch(base)

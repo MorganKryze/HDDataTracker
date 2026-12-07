@@ -1,5 +1,5 @@
-// Commande ebay est le connecteur eBay France : il cherche les annonces par l'API officielle
-// Browse sur EBAY_FR et les écrit au format du contrat v1.
+// Command ebay is the eBay France connector: it searches listings through the official Browse
+// API on EBAY_FR and writes them in the v1 contract format.
 package main
 
 import (
@@ -28,16 +28,15 @@ const (
 
 const (
 	marketplace = "EBAY_FR"
-	// pageSize est la plus grande page de la recherche Browse.
+	// pageSize is the largest page of a Browse search.
 	pageSize     = 200
 	defaultLimit = 200
 )
 
 const (
-	// maxInput borne ce qui est lu sur stdin : des critères tiennent en quelques centaines d'octets.
+	// maxInput caps what is read from stdin: criteria fit in a few hundred bytes.
 	maxInput = 1 << 20
-	// maxBody borne chaque réponse eBay lue : une page de 200 articles en fait quelques centaines
-	// de Kio.
+	// maxBody caps each eBay response read: a page of 200 items is a few hundred KiB.
 	maxBody = 4 << 20
 )
 
@@ -48,15 +47,15 @@ var (
 	errNotFound      = errors.New("listing not found")
 )
 
-// maxSkipLines borne les lignes d'annonces écartées sur stderr ; le total par raison suit.
+// maxSkipLines caps the skipped-listing lines on stderr; the total per reason follows.
 const maxSkipLines = 20
 
 func main() {
 	os.Exit(run(context.Background(), os.Args[1:], os.Stdin, os.Stdout, os.Stderr, defaultConfig()))
 }
 
-// run exécute l'opération args[0] et rend le code de sortie du contrat. Les erreurs vont sur
-// stderr, en français, sans jamais la valeur d'une variable d'environnement ni le jeton.
+// run performs the operation args[0] and returns the contract exit code. Errors go to stderr,
+// never with the value of an environment variable or the token.
 func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, cfg config) int {
 	if len(args) == 0 {
 		fmt.Fprintf(stderr, "usage: %s describe|search|get\n", name)
@@ -83,7 +82,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	return exitCode(err)
 }
 
-// exitCode traduit une erreur en code de sortie du contrat.
+// exitCode maps an error to a contract exit code.
 func exitCode(err error) int {
 	switch {
 	case err == nil:
@@ -100,7 +99,7 @@ func exitCode(err error) int {
 	return contract.ExitError
 }
 
-// describe ne lit aucune variable : le cœur l'appelle avant toute configuration.
+// describe reads no variable: the core calls it before any configuration.
 func describe(stdout io.Writer) error {
 	return newEncoder(stdout).Encode(contract.Description{
 		Contract: contract.Version,
@@ -109,12 +108,12 @@ func describe(stdout io.Writer) error {
 		Shop:     shop,
 		Criteria: []string{"query", "conditions", "max_price", "ship_to", "limit"},
 		Env:      buildEnv,
-		// Quota Browse par défaut d'un compte eBay.
+		// Default Browse quota of an eBay account.
 		Limits: contract.Limits{RequestsPerDay: 5000, MaxResults: contract.MaxLimit},
 	})
 }
 
-// searchPage est une page de la recherche Browse.
+// searchPage is a page of a Browse search.
 type searchPage struct {
 	Next          string     `json:"next"`
 	ItemSummaries []ebayItem `json:"itemSummaries"`
@@ -148,7 +147,7 @@ func search(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, cfg 
 	skipped := newSkipLog(stderr)
 	defer skipped.total()
 	written := map[string]bool{}
-	// Une page de plus que nécessaire compense les articles écartés, sans faire courir les appels.
+	// One page more than needed makes up for skipped items without letting calls run on.
 	maxPages := (limit+pageSize-1)/pageSize + 1
 	for page := 0; page < maxPages && len(written) < limit; page++ {
 		q.Set("offset", strconv.Itoa(page*pageSize))
@@ -181,7 +180,7 @@ func search(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, cfg 
 	return nil
 }
 
-// skipLog écrit sur stderr les premiers articles écartés, puis un total par raison.
+// skipLog writes the first skipped items to stderr, then a total per reason.
 type skipLog struct {
 	w      io.Writer
 	lines  int
@@ -215,8 +214,8 @@ func (s *skipLog) total() {
 	}
 }
 
-// readJSON lit un seul objet JSON sur stdin. Les clés inconnues sont ignorées, comme le veut le
-// contrat ; une entrée illisible est une demande refusée.
+// readJSON reads one JSON object from stdin. Unknown keys are ignored, as the contract requires;
+// unreadable input is a bad request.
 func readJSON(stdin io.Reader, v any) error {
 	raw, err := io.ReadAll(io.LimitReader(stdin, maxInput+1))
 	if err != nil {
@@ -231,8 +230,8 @@ func readJSON(stdin io.Reader, v any) error {
 	return nil
 }
 
-// newEncoder écrit une valeur par ligne, sans échapper < > & : les titres restent lisibles et le
-// cœur échappe à l'affichage.
+// newEncoder writes one value per line without escaping < > &: titles stay readable and the core
+// escapes them when it displays them.
 func newEncoder(w io.Writer) *json.Encoder {
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)

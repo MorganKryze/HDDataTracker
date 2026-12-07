@@ -12,7 +12,7 @@ import (
 	"github.com/MorganKryze/HDDataTracker/contract"
 )
 
-// ebayAmount est un montant de l'API Browse : une chaîne décimale et sa devise.
+// ebayAmount is a Browse API amount: a decimal string and its currency.
 type ebayAmount struct {
 	Value    string `json:"value"`
 	Currency string `json:"currency"`
@@ -27,8 +27,8 @@ type availability struct {
 	EstimatedAvailabilityStatus string `json:"estimatedAvailabilityStatus"`
 }
 
-// ebayItem porte les seuls champs lus d'un article Browse. Le vendeur n'y figure pas : aucune
-// donnée d'utilisateur eBay n'est émise, ni donc gardée par le cœur.
+// ebayItem holds the only fields read from a Browse item. The seller is not among them: no eBay
+// user data is written, so the core keeps none.
 type ebayItem struct {
 	ItemID          string           `json:"itemId"`
 	Title           string           `json:"title"`
@@ -50,14 +50,14 @@ type ebayItem struct {
 	EstimatedAvailabilities []availability `json:"estimatedAvailabilities"`
 }
 
-// itemIDRe est la forme des ids Browse. Un id hors de cette forme n'est jamais écrit.
+// itemIDRe is the form of Browse ids. An id outside this form is never written.
 var itemIDRe = regexp.MustCompile(`^v1\|[0-9]{1,20}\|[0-9]{1,20}$`)
 
-// forParts est l'état « pour pièces ou ne fonctionne pas » : jamais demandé, jamais écrit.
+// forParts is the "for parts or not working" condition: never requested, never written.
 const forParts = "7000"
 
-// conditionTable classe les états eBay. « Neuf autre » et « Neuf avec défauts » comptent comme
-// occasion : le disque a été déballé, parfois monté, et doit passer par la règle du SMART.
+// conditionTable sorts the eBay conditions. "New other" and "New with defects" count as used:
+// the drive was unboxed, sometimes mounted, and must go through the SMART rule.
 var conditionTable = map[string]contract.Condition{
 	"1000": contract.ConditionNew,
 	"2000": contract.ConditionRefurbished, "2010": contract.ConditionRefurbished,
@@ -72,10 +72,10 @@ var availabilities = map[string]string{
 	"IN_STOCK": "in_stock", "LIMITED_STOCK": "limited", "OUT_OF_STOCK": "out_of_stock",
 }
 
-// skipReasons sont les raisons d'écarter un article, dans l'ordre du total écrit sur stderr.
+// skipReasons are the reasons to skip an item, in the order of the total written to stderr.
 var skipReasons = []string{"id", "variants", "amount", "condition", "text", "duplicate"}
 
-// skipError dit pourquoi un article est écarté : reason est l'une de skipReasons.
+// skipError says why an item is skipped: reason is one of skipReasons.
 type skipError struct {
 	reason string
 	err    error
@@ -87,14 +87,14 @@ func skip(reason, format string, args ...any) error {
 	return &skipError{reason: reason, err: fmt.Errorf(format, args...)}
 }
 
-// toListing convertit un article Browse en annonce du contrat. Une erreur écarte l'article,
-// avec sa raison ; une annonce rendue passe toujours Listing.Validate.
+// toListing converts a Browse item into a contract listing. An error skips the item, with its
+// reason; a returned listing always passes Listing.Validate.
 func toListing(it ebayItem) (contract.Listing, error) {
 	if !itemIDRe.MatchString(it.ItemID) {
 		return contract.Listing{}, skip("id", "id outside the v1|n|n form")
 	}
-	// Le prix d'une annonce à variantes est celui d'une seule d'entre elles, et la capacité est
-	// inconnue : le prix au To serait faux.
+	// The price of a listing with variants is the price of one of them, and the capacity is
+	// unknown: the price per TB would be wrong.
 	if it.ItemGroupType != "" || it.ItemGroupHref != "" {
 		return contract.Listing{}, skip("variants", "listing with variants")
 	}
@@ -106,7 +106,7 @@ func toListing(it ebayItem) (contract.Listing, error) {
 		condition = contract.ConditionUnknown
 	}
 
-	// Une enchère sans prix d'achat immédiat n'a que son enchère courante.
+	// An auction with no Buy It Now price has only its current bid.
 	price := it.Price
 	if price == nil {
 		price = it.CurrentBidPrice
@@ -152,8 +152,8 @@ func toListing(it ebayItem) (contract.Listing, error) {
 	return l, nil
 }
 
-// cheapestShipping rend le coût connu le moins cher. Un coût calculé sans montant n'est pas
-// gratuit : sans aucun coût connu, la livraison reste inconnue (nil).
+// cheapestShipping returns the cheapest known cost. A calculated cost with no amount is not free:
+// with no known cost, shipping stays unknown (nil).
 func cheapestShipping(options []shippingOption) (*contract.Money, error) {
 	var best *contract.Money
 	for _, o := range options {
@@ -181,18 +181,18 @@ func buyingFormat(options []string) string {
 	return ""
 }
 
-// clean remplace tabulations, retours et sauts de ligne par une espace et retire les espaces de
-// bord. Tout autre caractère invisible reste, et le contrat écarte l'annonce.
+// clean replaces tabs, carriage returns and line feeds with a space and trims the edges. Any
+// other invisible character stays, and the contract rejects the listing.
 func clean(s string) string {
 	return strings.TrimSpace(strings.NewReplacer("\t", " ", "\r", " ", "\n", " ").Replace(s))
 }
 
-// amountRe est un montant décimal positif à deux décimales au plus. Quinze chiffres avant la
-// virgule laissent la multiplication par 100 loin du plafond d'un int64.
+// amountRe is a positive decimal amount with two decimals at most. Fifteen digits before the
+// point keep the multiplication by 100 far below the int64 ceiling.
 var amountRe = regexp.MustCompile(`^([0-9]{1,15})(?:\.([0-9]{1,2}))?$`)
 
-// cents convertit une chaîne décimale eBay en centimes, sans flottant : 0.29 en flottant donne
-// 28,999… centimes.
+// cents converts an eBay decimal string to cents without floats: 0.29 as a float gives 28.999...
+// cents.
 func cents(v string) (int64, error) {
 	m := amountRe.FindStringSubmatch(v)
 	if m == nil {
@@ -212,8 +212,8 @@ func cents(v string) (int64, error) {
 	return units*100 + frac, nil
 }
 
-// searchParams traduit les critères en paramètres de la recherche Browse. La requête et le prix
-// maximum en euros sont exigés ici : Browse refuse une recherche sans mots-clés.
+// searchParams turns the criteria into Browse search parameters. The query and a maximum price in
+// euros are required here: Browse refuses a search without keywords.
 func searchParams(c contract.Criteria) (url.Values, error) {
 	if strings.TrimSpace(c.Query) == "" {
 		return nil, fmt.Errorf("%w: empty query field, eBay requires keywords", errBadInput)
@@ -233,8 +233,8 @@ func searchParams(c contract.Criteria) (url.Values, error) {
 	}, nil
 }
 
-// conditionIDs rend les états eBay demandés, triés : ceux des conditions données, ou toute la
-// table sans elles. « Pour pièces » n'y est jamais.
+// conditionIDs returns the requested eBay conditions, sorted: those of the given conditions, or
+// the whole table without them. "For parts" is never among them.
 func conditionIDs(want []contract.Condition) []string {
 	var ids []string
 	for id, c := range conditionTable {
@@ -242,11 +242,11 @@ func conditionIDs(want []contract.Condition) []string {
 			ids = append(ids, id)
 		}
 	}
-	slices.Sort(ids) // quatre chiffres chacun : l'ordre des chaînes est l'ordre des nombres
+	slices.Sort(ids) // four digits each: string order is numeric order
 	return ids
 }
 
-// shipTo est le pays de livraison demandé, la France par défaut.
+// shipTo is the requested shipping country, France by default.
 func shipTo(c contract.Criteria) string {
 	if c.ShipTo == "" {
 		return "FR"
