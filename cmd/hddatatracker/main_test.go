@@ -1,0 +1,130 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const (
+	line1 = `{"id":"a-1","title":"WD Red Plus 12 To","url":"https://shop.example/a-1","price":{"amount":18990,"currency":"EUR"},"condition":"new"}`
+	desc  = `{"contract":"1.0","name":"fake","version":"0.1.0","shop":"Boutique de test","criteria":["query"],"limits":{}}`
+)
+
+// fakeConnector écrit un faux connecteur dans dir. Avec absentCode à 3 il respecte le contrat ;
+// il enregistre les critères reçus dans criteria.json.
+func fakeConnector(t *testing.T, dir, absentCode string) string {
+	t.Helper()
+	script := `#!/bin/sh
+L1='` + line1 + `'
+case "$1" in
+describe) echo '` + desc + `' ;;
+search) cat >"` + filepath.Join(dir, "criteria.json") + `"; echo "$L1" ;;
+get)
+  case "$(cat)" in
+  *'"a-1"'*) echo "$L1" ;;
+  *) exit ` + absentCode + ` ;;
+  esac
+  ;;
+esac
+`
+	path := filepath.Join(dir, "connector")
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func run(args ...string) (code int, stdout, stderr string) {
+	var out, errOut bytes.Buffer
+	code = execute(args, &out, &errOut)
+	return code, out.String(), errOut.String()
+}
+
+func TestVersionPrintsContract(t *testing.T) {
+	code, out, _ := run("version")
+	if code != 0 || out != "hddatatracker dev (contrat 1.0)\n" {
+		t.Fatalf("code %d, sortie %q", code, out)
+	}
+}
+
+func TestConnectorCheckExitCode(t *testing.T) {
+	t.Run("connecteur conforme", func(t *testing.T) {
+		dir := t.TempDir()
+		code, out, errOut := run("connector", "check", fakeConnector(t, dir, "3"))
+		if code != 0 || !strings.Contains(out, "Verdict : conforme") || errOut != "" {
+			t.Fatalf("code %d\nstdout : %s\nstderr : %s", code, out, errOut)
+		}
+		got, err := os.ReadFile(filepath.Join(dir, "criteria.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != `{"query":"disque dur NAS","ship_to":"FR","limit":5}` {
+			t.Fatalf("critères par défaut : %s", got)
+		}
+	})
+
+	t.Run("connecteur cassé", func(t *testing.T) {
+		code, out, errOut := run("connector", "check", fakeConnector(t, t.TempDir(), "1"))
+		if code == 0 || !strings.Contains(out, "ÉCHEC") {
+			t.Fatalf("code %d\nstdout : %s", code, out)
+		}
+		// Le rapport dit déjà « non conforme » : stderr ne le répète pas.
+		if errOut != "" {
+			t.Fatalf("stderr : %q", errOut)
+		}
+	})
+
+	t.Run("chemin relatif résolu depuis le dossier courant", func(t *testing.T) {
+		dir := t.TempDir()
+		fakeConnector(t, dir, "3")
+		t.Chdir(dir)
+		if code, out, errOut := run("connector", "check", "connector"); code != 0 {
+			t.Fatalf("code %d\nstdout : %s\nstderr : %s", code, out, errOut)
+		}
+	})
+
+	t.Run("chemin manquant", func(t *testing.T) {
+		code, out, errOut := run("connector", "check")
+		if code == 0 || out != "" || !strings.Contains(errOut, "chemin du connecteur") {
+			t.Fatalf("code %d\nstdout : %s\nstderr : %s", code, out, errOut)
+		}
+	})
+
+	t.Run("critères fournis", func(t *testing.T) {
+		dir := t.TempDir()
+		file := filepath.Join(t.TempDir(), "criteria.json")
+		if err := os.WriteFile(file, []byte(`{"query":"ironwolf","limit":2}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if code, out, errOut := run("connector", "check", fakeConnector(t, dir, "3"), "--criteria", file); code != 0 {
+			t.Fatalf("code %d\nstdout : %s\nstderr : %s", code, out, errOut)
+		}
+		got, err := os.ReadFile(filepath.Join(dir, "criteria.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != `{"query":"ironwolf","limit":2}` {
+			t.Fatalf("critères envoyés : %s", got)
+		}
+	})
+
+	for _, tc := range []struct{ name, criteria, want string }{
+		{"limite hors contrat", `{"limit":5000}`, "limit"},
+		{"clé inconnue", `{"limt":5}`, "limt"},
+		{"json illisible", `{"limit":`, "illisible"},
+	} {
+		t.Run("critères refusés, "+tc.name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "criteria.json")
+			if err := os.WriteFile(file, []byte(tc.criteria), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			code, out, errOut := run("connector", "check", fakeConnector(t, t.TempDir(), "3"), "--criteria", file)
+			if code == 0 || out != "" || !strings.Contains(errOut, tc.want) || !strings.HasPrefix(errOut, "Erreur : ") {
+				t.Fatalf("code %d\nstdout : %s\nstderr : %s", code, out, errOut)
+			}
+		})
+	}
+}
