@@ -152,7 +152,7 @@ L'isolation des secrets s'arrête à l'utilisateur courant : un processus lanc
 
 - Une version mineure (`1.1`, `1.2`) n'ajoute que des champs facultatifs. Un connecteur 1.1 reste lisible par un cœur 1.0, qui ignore ce qu'il ne connaît pas.
 - Une version majeure (`2.0`) est un changement incompatible : elle a son propre document, et le cœur refuse un connecteur dont la majeure n'est pas la sienne en nommant les deux versions.
-- La version du contrat est indépendante de celle de HDDataTracker. `hddatatracker version` affiche les deux.
+- La version du contrat est indépendante de celle de HDDataTracker. `hddatatracker version` affiche les deux, et chaque version de HDDataTracker dit dans le [CHANGELOG](../CHANGELOG.md) le contrat qu'elle parle. [releasing.md](releasing.md#deux-numéros) dit comment les deux numéros bougent ensemble.
 
 ## Publication dans le hub
 
