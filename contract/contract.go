@@ -232,7 +232,13 @@ func decode(raw []byte, v any) error {
 		return errors.New("substitut UTF-16 isolé dans un échappement \\u")
 	}
 	if err := json.Unmarshal(raw, v); err != nil {
-		return fmt.Errorf("JSON invalide\u202f: %w", err)
+		// Le décodeur recopie un nombre hors type en entier : le message est coupé comme une
+		// valeur citée, au prix de l'enveloppe de l'erreur, que personne ne déballe.
+		msg, long := cut(err.Error())
+		if long {
+			msg += "…"
+		}
+		return fmt.Errorf("JSON invalide\u202f: %s", msg)
 	}
 	return nil
 }
@@ -521,16 +527,24 @@ func checkEnum(field, v string, allowed []string) error {
 	return nil
 }
 
-// quote cite une valeur fautive dans une raison de refus, coupée à 64 caractères : la raison
-// part dans le rapport de vérification et ne doit pas grossir avec la ligne reçue.
+// quote cite une valeur fautive dans une raison de refus, coupée à 64 caractères.
 func quote(v string) string {
+	if head, long := cut(v); long {
+		return strconv.Quote(head) + "…"
+	}
+	return strconv.Quote(v)
+}
+
+// cut renvoie les 64 premiers caractères de v et dit si v en avait plus. Une raison de refus
+// part dans le rapport de vérification : elle ne doit pas grossir avec la ligne reçue.
+func cut(v string) (string, bool) {
 	const limit = 64
 	n := 0
 	for i := range v {
 		if n == limit {
-			return strconv.Quote(v[:i]) + "…"
+			return v[:i], true
 		}
 		n++
 	}
-	return strconv.Quote(v)
+	return v, false
 }

@@ -591,6 +591,37 @@ func TestQuoteCutsAfter64Characters(t *testing.T) {
 	}
 }
 
+// L'erreur du décodeur JSON recopie un nombre hors type en entier : la raison la coupe à
+// 64 caractères, comme une valeur citée.
+func TestJSONErrorReasonIsShortened(t *testing.T) {
+	digits := strings.Repeat("9", 60_000)
+	cases := map[string]func() error{
+		"price.amount": func() error {
+			_, err := DecodeListing([]byte(strings.Replace(minimalLine, `"amount":18990`, `"amount":`+digits, 1)))
+			return err
+		},
+		"capacity_gb": func() error {
+			_, err := DecodeListing([]byte(withField(`"capacity_gb":` + digits)))
+			return err
+		},
+		"limits.max_results": func() error {
+			_, err := DecodeDescription([]byte(`{"contract":"1.0","name":"shop","version":"1","shop":"Boutique","limits":{"max_results":` + digits + `}}`))
+			return err
+		},
+	}
+	for name, run := range cases {
+		t.Run(name, func(t *testing.T) {
+			err := run()
+			if err == nil {
+				t.Fatal("nombre hors type accepté")
+			}
+			if msg := err.Error(); len(msg) > 100 || !strings.HasPrefix(msg, "JSON invalide") || !strings.HasSuffix(msg, "…") {
+				t.Errorf("raison de %d octets, non coupée : %.120s", len(msg), msg)
+			}
+		})
+	}
+}
+
 // Un texte obligatoire fait seulement d'espaces, insécables comprises, compte comme vide.
 func TestRequiredTextOfSpacesOnlyIsEmpty(t *testing.T) {
 	spaces := " " + string(rune(0x00A0)) + string(rune(0x202F)) + string(rune(0x3000))
