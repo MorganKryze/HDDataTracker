@@ -3,12 +3,14 @@ package connector
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/MorganKryze/HDDataTracker/contract"
+	"github.com/MorganKryze/HDDataTracker/internal/runner"
 )
 
 const (
@@ -84,6 +86,10 @@ func TestCheckPassesConformingConnector(t *testing.T) {
 }
 
 func TestCheckFailsEachBrokenPart(t *testing.T) {
+	// Une annonce valide en tête, puis plus d'annonces que la recherche n'en admet : le lanceur
+	// arrête le connecteur, et une liste tronquée ne vaut pas une recherche conforme.
+	tooMany := fmt.Sprintf(`echo "$L1"; i=0; while [ $i -lt %d ]; do printf '%s\n' $i; i=$((i+1)); done`,
+		runner.SearchLimits.MaxListings, strings.Replace(line1, `"a-1"`, `"n-%d"`, 1))
 	cases := []struct {
 		name, old, new string
 		failed         string // nom de l'étape ratée, la dernière du rapport
@@ -94,6 +100,7 @@ func TestCheckFailsEachBrokenPart(t *testing.T) {
 		{"ligne invalide", `echo "$L1"; echo "$L2"`, `echo "$L1"; echo '{"id":"x"}'; echo "$L2"`, "search", "ligne 2"},
 		{"recherche en code 1", `echo "$L1"; echo "$L2"`, `echo "$L1"; echo "panne" >&2; exit 1`, "search", `code 1 (erreur)` + " : " + `"panne\n"`},
 		{"id inconnu signalé par le code 1", "exit 3", "exit 1", "get id inconnu", "code 1"},
+		{"recherche tronquée", `echo "$L1"; echo "$L2"`, tooMany, "search", "sortie trop longue"},
 		{"get qui renvoie un autre id", `*'"a-1"'*) echo "$L1"`, `*'"a-1"'*) echo "$L2"`, "get", "autre id"},
 	}
 	for _, tc := range cases {
