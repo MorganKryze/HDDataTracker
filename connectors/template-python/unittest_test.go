@@ -1,5 +1,5 @@
-// Package templatepython n'a que ce test : il fait passer les tests du modèle Python par
-// `go test ./...`, pour que le portail garde le modèle conforme au contrat.
+// Package templatepython has only this test: it runs the Python template's tests through
+// `go test ./...`, so that the gate keeps the template conforming to the contract.
 package templatepython
 
 import (
@@ -13,19 +13,19 @@ import (
 func TestPythonTemplateUnittests(t *testing.T) {
 	python, err := exec.LookPath("python3")
 	if err != nil {
-		// En CI, un saut laisserait le modèle Python sans vérification derrière un check vert.
+		// In CI, a skip would leave the Python template unchecked behind a green check.
 		if os.Getenv("CI") != "" {
-			t.Fatal("python3 absent du PATH en CI : les tests du modèle Python doivent tourner")
+			t.Fatal("python3 missing from PATH in CI: the Python template tests must run")
 		}
-		t.Skip("python3 absent du PATH : tests du modèle Python non lancés")
+		t.Skip("python3 missing from PATH: Python template tests not run")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
-	// -B et PYTHONDONTWRITEBYTECODE : aucun __pycache__ laissé dans le dossier du modèle.
+	// -B and PYTHONDONTWRITEBYTECODE: no __pycache__ left in the template folder.
 	cmd := exec.CommandContext(ctx, python, "-B", "-m", "unittest", "-v")
 	cmd.Env = append(os.Environ(), "PYTHONDONTWRITEBYTECODE=1")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("python3 -m unittest en échec (%v) :\n%s", err, out)
+		t.Fatalf("python3 -m unittest failed (%v):\n%s", err, out)
 	}
 }

@@ -1,57 +1,57 @@
-# Modèle de connecteur Python
+# Python connector template
 
-Un connecteur d'exemple, écrit en Python, qui respecte le [contrat des connecteurs v1](../../docs/contract.md).
-Il renvoie les trois mêmes annonces en dur que le modèle Go, sans réseau ni clé, et applique les critères `query`, `capacity_gb_min`, `capacity_gb_max`, `conditions`, `max_price` et `limit`.
-Pour écrire le connecteur d'une boutique, copier ce dossier et remplacer les annonces d'exemple par l'appel à la boutique : les commentaires de `connector.py` marquent l'endroit.
-Il tient en un fichier, sans dépendance.
+A sample connector, written in Python, that follows the [v1 connector contract](../../docs/contract.md).
+It returns the same three hard-coded listings as the Go template, without network or key, and applies the criteria `query`, `capacity_gb_min`, `capacity_gb_max`, `conditions`, `max_price` and `limit`.
+To write a shop's connector, copy this folder and replace the sample listings with the call to the shop: the comments in `connector.py` mark the spot.
+It fits in one file, with no dependency.
 
-## Prérequis
+## Requirements
 
-Python 3.11 au moins, bibliothèque standard seule : rien à installer. Le fichier est exécutable et commence par `#!/usr/bin/env python3`.
+Python 3.11 or later, standard library only: nothing to install. The file is executable and starts with `#!/usr/bin/env python3`.
 
-## Essayer à la main
+## Try it by hand
 
-Depuis ce dossier :
+From this folder:
 
 ```sh
 ./connector.py describe
-echo '{"query": "disque dur NAS", "capacity_gb_min": 12000, "limit": 5}' | ./connector.py search
-echo '{"id": "exemple-2"}' | ./connector.py get
+echo '{"query": "NAS hard drive", "capacity_gb_min": 12000, "limit": 5}' | ./connector.py search
+echo '{"id": "example-2"}' | ./connector.py get
 echo '{"id": "absent"}' | ./connector.py get; echo $?
 ```
 
-La dernière commande n'écrit rien sur stdout et sort avec le code 3.
+The last command writes nothing on stdout and exits with code 3.
 
-Les tests tournent sans réseau :
+The tests run without network:
 
 ```sh
 python3 -m unittest -v
 ```
 
-## Vérifier
+## Check
 
-Depuis la racine du dépôt :
+From the repository root:
 
 ```sh
 hddatatracker connector check ./connectors/template-python/connector.py
 ```
 
-La vérification lance les opérations du contrat dans l’ordre et s’arrête à la première étape ratée, dont elle donne la raison en français. Elle lance le fichier lui-même : il doit rester exécutable (`chmod +x connector.py`, et `git update-index --chmod=+x connector.py` une fois suivi par git).
+The check runs the contract's operations in order and stops at the first failed step, with its reason. It runs the file itself: the file must stay executable (`chmod +x connector.py`, and `git update-index --chmod=+x connector.py` once git tracks it).
 
-## Adapter
+## Adapt
 
-Changer `NAME`, `VERSION` et `SHOP` en tête de `connector.py`. Le nom suit le format du contrat : minuscules, chiffres et tirets, 40 caractères au plus, sans tiret en tête ni deux tirets de suite.
-Remplacer ensuite `SAMPLES` par l'appel à la boutique dans `search` et `get`, et déclarer dans `CRITERIA` les seuls critères appliqués.
+Change `NAME`, `VERSION` and `SHOP` at the top of `connector.py`. The name follows the contract's format: lowercase letters, digits and hyphens, 40 characters at most, no leading hyphen and no two hyphens in a row.
+Then replace `SAMPLES` with the call to the shop in `search` and `get`, and list in `CRITERIA` only the criteria you apply.
 
-## Règles à garder
+## Rules to keep
 
-- Rien de secret sur stderr : ni clé, ni jeton, ni valeur d'une variable d'environnement. Nommer la variable suffit (« MA_BOUTIQUE_API_KEY absente »).
-- Une clé se déclare dans `env` de `describe`, sous le préfixe du connecteur : son nom en majuscules, tirets changés en tirets bas, suivi d'un tiret bas (`ma-boutique` déclare `MA_BOUTIQUE_API_KEY`). Une variable sans ce préfixe fait refuser le connecteur. Le cœur transmet les variables déclarées à `search` et `get`, aucune à `describe`, qui doit répondre sans clé. `PATH`, `HOME`, `TMPDIR`, `LANG` et `LC_ALL` passent toujours et ne se déclarent pas.
-- Les montants sont des entiers en centimes, jamais des flottants : `15900`, pas `159.0`. Une livraison inconnue s'écrit `null` (`None` en Python), distincte de `0` (gratuite).
-- Une annonce par ligne : `json.dumps(..., ensure_ascii=False)` puis un saut de ligne. Le modèle force l'UTF-8 sur stdin et stdout, quelle que soit la locale reçue.
-- Codes de sortie : 0 réussi, 1 erreur, 2 demande refusée, 3 annonce introuvable (`get` seulement), 4 limite de débit atteinte, 5 non configuré. Le code 3 ne sort que si la boutique dit que l'annonce n'existe plus ; une erreur réseau ou un délai dépassé sortent avec 1.
-- Délais : 10 s pour `describe`, 60 s pour `search`, 20 s pour `get`. Au-delà, le cœur arrête le connecteur et tous les processus qu'il a lancés. Une recherche qui pagine s'arrête à `limit` annonces.
+- Nothing secret on stderr: no key, no token, no value of an environment variable. Naming the variable is enough ("MY_SHOP_API_KEY missing").
+- A key is declared in the `env` of `describe`, under the connector's prefix: its name in capitals, hyphens turned into underscores, followed by an underscore (`my-shop` declares `MY_SHOP_API_KEY`). A variable without this prefix gets the connector refused. The core passes the declared variables to `search` and `get`, none to `describe`, which must answer without a key. `PATH`, `HOME`, `TMPDIR`, `LANG` and `LC_ALL` always pass and are not declared.
+- Amounts are integers in cents, never floats: `15900`, not `159.0`. An unknown shipping is written `null` (`None` in Python), unlike `0` (free).
+- One listing per line: `json.dumps(..., ensure_ascii=False)` then a newline. The template forces UTF-8 on stdin and stdout, whatever locale it receives.
+- Exit codes: 0 success, 1 error, 2 request refused, 3 listing not found (`get` only), 4 rate limit reached, 5 not configured. Code 3 comes out only if the shop says the listing no longer exists; a network error or a timeout exits with 1.
+- Timeouts: 10 s for `describe`, 60 s for `search`, 20 s for `get`. Past that, the core stops the connector and every process it started. A search that pages stops at `limit` listings.
 
-## Publier dans le hub
+## Publish in the hub
 
-Une fois le connecteur dans son propre dépôt et déclaré conforme par `hddatatracker connector check`, ouvrir une pull request sur HDDataTracker qui ajoute son entrée à `hub/index.json`. La forme de l'entrée est dans la section « Publication dans le hub » du [contrat](../../docs/contract.md#publication-dans-le-hub).
+Once the connector lives in its own repository and `hddatatracker connector check` says it conforms, open a pull request on HDDataTracker that adds its entry to `hub/index.json`. The shape of the entry is in the "Publishing in the hub" section of the [contract](../../docs/contract.md#publishing-in-the-hub).

@@ -1,4 +1,4 @@
-"""Tests du modèle de connecteur Python, sans réseau : `python3 -m unittest` dans ce dossier."""
+"""Tests of the Python connector template, without network: `python3 -m unittest` in this folder."""
 
 import io
 import json
@@ -11,40 +11,40 @@ import connector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# Champs qu'une annonce porte toujours, avec le type attendu.
+# Fields a listing always carries, with the expected type.
 REQUIRED = {"id": str, "title": str, "url": str, "price": dict, "condition": str}
 CONDITIONS = {"new", "refurbished", "used", "unknown"}
 
 
 def call(op, data=""):
-    """Lance une opération comme le ferait le cœur et rend le code, stdout et stderr."""
+    """Run an operation as the core would and return the code, stdout and stderr."""
     stdout, stderr = io.StringIO(), io.StringIO()
     code = connector.main([op], io.StringIO(data), stdout, stderr)
     return code, stdout.getvalue(), stderr.getvalue()
 
 
 def is_int(v):
-    # bool est une sous-classe d'int : true n'est pas un montant.
+    # bool is a subclass of int: true is not an amount.
     return type(v) is int
 
 
 def check_money(test, field, m):
     test.assertIsInstance(m, dict, field)
-    test.assertTrue(is_int(m.get("amount")), f"{field}.amount non entier : {m!r}")
+    test.assertTrue(is_int(m.get("amount")), f"{field}.amount not an integer: {m!r}")
     test.assertRegex(m.get("currency", ""), r"^[A-Z]{3}$", field)
 
 
 class TemplateTest(unittest.TestCase):
     def search(self, criteria):
-        """Lance une recherche, vérifie chaque ligne et rend les annonces."""
+        """Run a search, check each line and return the listings."""
         code, out, err = call("search", criteria)
-        self.assertEqual(code, 0, f"search {criteria} : stderr {err!r}")
+        self.assertEqual(code, 0, f"search {criteria}: stderr {err!r}")
         listings = []
         for n, line in enumerate(out.splitlines(), 1):
             listing = json.loads(line)
-            self.assertIsInstance(listing, dict, f"ligne {n}")
+            self.assertIsInstance(listing, dict, f"line {n}")
             listings.append(listing)
-        self.assertTrue(out == "" or out.endswith("\n"), "la dernière ligne doit finir par un saut de ligne")
+        self.assertTrue(out == "" or out.endswith("\n"), "the last line must end with a newline")
         return listings
 
     def ids(self, criteria):
@@ -53,7 +53,7 @@ class TemplateTest(unittest.TestCase):
     def test_describe_declares_contract_1(self):
         code, out, err = call("describe")
         self.assertEqual(code, 0, err)
-        self.assertEqual(out.count("\n"), 1, "describe tient sur une ligne")
+        self.assertEqual(out.count("\n"), 1, "describe fits on one line")
         d = json.loads(out)
         self.assertRegex(d["contract"], r"^1\.[0-9]+$")
         self.assertEqual(d["name"], "template-python")
@@ -63,57 +63,57 @@ class TemplateTest(unittest.TestCase):
             d["criteria"],
             ["query", "capacity_gb_min", "capacity_gb_max", "conditions", "max_price", "limit"],
         )
-        self.assertFalse(any(e.get("required") for e in d.get("env", [])), "le modèle n'exige aucune variable")
+        self.assertFalse(any(e.get("required") for e in d.get("env", [])), "the template requires no variable")
 
     def test_search_lines_have_required_fields_and_integer_amounts(self):
         listings = self.search("{}")
-        self.assertEqual([item["id"] for item in listings], ["exemple-1", "exemple-2", "exemple-3"])
+        self.assertEqual([item["id"] for item in listings], ["example-1", "example-2", "example-3"])
         for item in listings:
             for field, kind in REQUIRED.items():
-                self.assertIsInstance(item.get(field), kind, f"{item.get('id')} : champ {field}")
+                self.assertIsInstance(item.get(field), kind, f"{item.get('id')}: field {field}")
             self.assertTrue(item["url"].startswith("https://"), item["url"])
             self.assertIn(item["condition"], CONDITIONS)
             check_money(self, "price", item["price"])
             self.assertGreaterEqual(item["price"]["amount"], 1)
-            # La livraison est toujours présente : null veut dire inconnue, distincte de 0.
+            # Shipping is always present: null means unknown, unlike 0.
             self.assertIn("shipping", item)
             if item["shipping"] is not None:
                 check_money(self, "shipping", item["shipping"])
             if "capacity_gb" in item:
                 self.assertTrue(is_int(item["capacity_gb"]), item["capacity_gb"])
-        self.assertTrue(any(item["shipping"] is None for item in listings), "une livraison inconnue en exemple")
-        self.assertTrue(any(item["condition"] == "used" for item in listings), "une occasion en exemple")
-        # Les critères que `connector check` envoie par défaut doivent trouver des annonces.
-        self.assertTrue(self.search('{"query":"disque dur NAS","ship_to":"FR","limit":5}'))
+        self.assertTrue(any(item["shipping"] is None for item in listings), "one unknown shipping among the samples")
+        self.assertTrue(any(item["condition"] == "used" for item in listings), "one used drive among the samples")
+        # The criteria `connector check` sends by default must find listings.
+        self.assertTrue(self.search('{"query":"NAS hard drive","ship_to":"FR","limit":5}'))
 
     def test_search_lines_keep_non_ascii_text(self):
         _, out, _ = call("search", '{"query":"toshiba"}')
-        self.assertIn("reconditionné", out)
+        self.assertIn("3.5″ SATA", out)
         self.assertNotIn("\\u", out)
 
     def test_search_applies_criteria(self):
-        # exemple-1 IronWolf 8 To d'occasion à 159,00 EUR, exemple-2 WD Red 12 To neuf à 239,90 EUR,
-        # exemple-3 Toshiba 16 To reconditionné à 319,90 EUR. Les bornes sont incluses.
+        # example-1 used IronWolf 8TB at 159.00 EUR, example-2 new WD Red 12TB at 239.90 EUR,
+        # example-3 refurbished Toshiba 16TB at 319.90 EUR. Bounds are inclusive.
         cases = [
-            ('{"query":"ironwolf"}', ["exemple-1"]),
-            ('{"query":"IronWolf 8"}', ["exemple-1"]),
-            # Chaque mot doit figurer dans le titre : un mot présent ne suffit pas.
+            ('{"query":"ironwolf"}', ["example-1"]),
+            ('{"query":"IronWolf 8"}', ["example-1"]),
+            # Every word must be in the title: one word present is not enough.
             ('{"query":"ironwolf toshiba"}', []),
-            ('{"capacity_gb_min":12000}', ["exemple-2", "exemple-3"]),
-            ('{"capacity_gb_max":12000}', ["exemple-1", "exemple-2"]),
-            ('{"capacity_gb_min":12000,"capacity_gb_max":12000}', ["exemple-2"]),
-            ('{"conditions":["used"]}', ["exemple-1"]),
-            ('{"conditions":["new","refurbished"]}', ["exemple-2", "exemple-3"]),
-            ('{"max_price":{"amount":15900,"currency":"EUR"}}', ["exemple-1"]),
+            ('{"capacity_gb_min":12000}', ["example-2", "example-3"]),
+            ('{"capacity_gb_max":12000}', ["example-1", "example-2"]),
+            ('{"capacity_gb_min":12000,"capacity_gb_max":12000}', ["example-2"]),
+            ('{"conditions":["used"]}', ["example-1"]),
+            ('{"conditions":["new","refurbished"]}', ["example-2", "example-3"]),
+            ('{"max_price":{"amount":15900,"currency":"EUR"}}', ["example-1"]),
             ('{"max_price":{"amount":15899,"currency":"EUR"}}', []),
-            ('{"max_price":{"amount":23990,"currency":"EUR"}}', ["exemple-1", "exemple-2"]),
+            ('{"max_price":{"amount":23990,"currency":"EUR"}}', ["example-1", "example-2"]),
             ('{"max_price":{"amount":20000,"currency":"USD"}}', []),
-            ('{"limit":1}', ["exemple-1"]),
-            ('{"limit":2}', ["exemple-1", "exemple-2"]),
-            # La limite compte les annonces écrites, pas celles que les critères écartent.
-            ('{"capacity_gb_min":12000,"limit":1}', ["exemple-2"]),
-            # Une clé inconnue est ignorée, comme le veut le contrat.
-            ('{"brands":["WD"],"ship_to":"FR","future":true}', ["exemple-1", "exemple-2", "exemple-3"]),
+            ('{"limit":1}', ["example-1"]),
+            ('{"limit":2}', ["example-1", "example-2"]),
+            # The limit counts the listings written, not the ones the criteria exclude.
+            ('{"capacity_gb_min":12000,"limit":1}', ["example-2"]),
+            # An unknown key is ignored, as the contract requires.
+            ('{"brands":["WD"],"ship_to":"FR","future":true}', ["example-1", "example-2", "example-3"]),
         ]
         for criteria, want in cases:
             with self.subTest(criteria=criteria):
@@ -130,40 +130,40 @@ class TemplateTest(unittest.TestCase):
         code, out, err = call("get", '{"id":"absent"}')
         self.assertEqual(code, 3)
         self.assertEqual(out, "")
-        self.assertIn("introuvable", err)
+        self.assertIn("not found", err)
 
     def test_bad_input_exits_2(self):
         cases = [
-            ("opération inconnue", "delete", "{}", "opération inconnue"),
-            ("recherche non JSON", "search", "pas du json", "JSON illisible"),
-            ("lecture non JSON", "get", '{"id":', "JSON illisible"),
-            # Python refuse de convertir un entier de plus de 4300 chiffres (ValueError) et de
-            # descendre dans un JSON trop imbriqué (RecursionError) : deux entrées illisibles.
-            ("entier trop long", "search", '{"limit":' + "9" * 5000 + "}", "JSON illisible"),
-            ("imbrication trop profonde", "search", "[" * 200_000, "JSON illisible"),
-            ("critères hors objet", "search", "[]", "objet JSON"),
-            ("limite hors bornes", "search", '{"limit":5000}', "limit"),
-            ("limite négative", "search", '{"limit":-1}', "limit"),
-            ("limite booléenne", "search", '{"limit":true}', "limit"),
-            ("limite décimale", "search", '{"limit":2.5}', "limit"),
-            ("requête non texte", "search", '{"query":12}', "query"),
-            ("requête trop longue", "search", json.dumps({"query": "a" * (connector.MAX_QUERY + 1)}), "query"),
-            ("capacité négative", "search", '{"capacity_gb_min":-1}', "capacity_gb_min"),
-            ("capacité hors bornes", "search", '{"capacity_gb_max":1000001}', "capacity_gb_max"),
-            ("capacité booléenne", "search", '{"capacity_gb_min":true}', "capacity_gb_min"),
-            ("capacités inversées", "search", '{"capacity_gb_min":16000,"capacity_gb_max":8000}', "capacity_gb_min"),
-            ("état inconnu", "search", '{"conditions":["broken"]}', "conditions"),
-            ("état hors liste", "search", '{"conditions":"used"}', "conditions"),
-            ("état en texte vide", "search", '{"conditions":""}', "conditions"),
-            ("prix décimal", "search", '{"max_price":{"amount":159.0,"currency":"EUR"}}', "max_price"),
-            ("prix nul", "search", '{"max_price":{"amount":0,"currency":"EUR"}}', "max_price"),
-            ("prix hors bornes", "search", '{"max_price":{"amount":1000000001,"currency":"EUR"}}', "max_price"),
-            ("devise illisible", "search", '{"max_price":{"amount":15900,"currency":"euro"}}', "max_price"),
-            ("lecture sans id", "get", "{}", "champ id vide"),
-            ("lecture avec id non texte", "get", '{"id":1}', "champ id vide"),
-            ("lecture avec id vide", "get", '{"id":""}', "champ id vide"),
-            ("lecture hors objet", "get", "[1]", "champ id vide"),
-            ("entrée trop longue", "search", " " * (connector.MAX_INPUT + 1), "entrée de plus de"),
+            ("unknown operation", "delete", "{}", "unknown operation"),
+            ("search not JSON", "search", "not json", "unreadable JSON"),
+            ("get not JSON", "get", '{"id":', "unreadable JSON"),
+            # Python refuses to convert an integer of more than 4300 digits (ValueError) and to
+            # descend into a JSON nested too deep (RecursionError): two unreadable inputs.
+            ("integer too long", "search", '{"limit":' + "9" * 5000 + "}", "unreadable JSON"),
+            ("nesting too deep", "search", "[" * 200_000, "unreadable JSON"),
+            ("criteria not an object", "search", "[]", "JSON object"),
+            ("limit out of bounds", "search", '{"limit":5000}', "limit"),
+            ("negative limit", "search", '{"limit":-1}', "limit"),
+            ("boolean limit", "search", '{"limit":true}', "limit"),
+            ("decimal limit", "search", '{"limit":2.5}', "limit"),
+            ("query not text", "search", '{"query":12}', "query"),
+            ("query too long", "search", json.dumps({"query": "a" * (connector.MAX_QUERY + 1)}), "query"),
+            ("negative capacity", "search", '{"capacity_gb_min":-1}', "capacity_gb_min"),
+            ("capacity out of bounds", "search", '{"capacity_gb_max":1000001}', "capacity_gb_max"),
+            ("boolean capacity", "search", '{"capacity_gb_min":true}', "capacity_gb_min"),
+            ("capacities reversed", "search", '{"capacity_gb_min":16000,"capacity_gb_max":8000}', "capacity_gb_min"),
+            ("unknown condition", "search", '{"conditions":["broken"]}', "conditions"),
+            ("condition not a list", "search", '{"conditions":"used"}', "conditions"),
+            ("condition as empty text", "search", '{"conditions":""}', "conditions"),
+            ("decimal price", "search", '{"max_price":{"amount":159.0,"currency":"EUR"}}', "max_price"),
+            ("zero price", "search", '{"max_price":{"amount":0,"currency":"EUR"}}', "max_price"),
+            ("price out of bounds", "search", '{"max_price":{"amount":1000000001,"currency":"EUR"}}', "max_price"),
+            ("unreadable currency", "search", '{"max_price":{"amount":15900,"currency":"euro"}}', "max_price"),
+            ("get without id", "get", "{}", "field id: empty"),
+            ("get with a non text id", "get", '{"id":1}', "field id: empty"),
+            ("get with an empty id", "get", '{"id":""}', "field id: empty"),
+            ("get not an object", "get", "[1]", "field id: empty"),
+            ("input too long", "search", " " * (connector.MAX_INPUT + 1), "input of more than"),
         ]
         for name, op, data, message in cases:
             with self.subTest(name):
@@ -181,7 +181,7 @@ class TemplateTest(unittest.TestCase):
         )
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(json.loads(done.stdout)["name"], "template-python")
-        # Le cœur transmet LANG : une locale qui n'est pas en UTF-8 ne doit pas changer la sortie.
+        # The core passes LANG on: a locale that is not UTF-8 must not change the output.
         env = dict(os.environ, PYTHONIOENCODING="latin-1")
         done = subprocess.run(
             [sys.executable, "connector.py", "search"],
@@ -192,7 +192,7 @@ class TemplateTest(unittest.TestCase):
             timeout=30,
         )
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("reconditionné", done.stdout.decode("utf-8"))
+        self.assertIn("3.5″ SATA", done.stdout.decode("utf-8"))
         done = subprocess.run(
             [sys.executable, "connector.py", "get"], cwd=HERE, input=b'{"id":"absent"}', capture_output=True, timeout=30
         )
@@ -202,11 +202,11 @@ class TemplateTest(unittest.TestCase):
             [sys.executable, "connector.py", "search"], cwd=HERE, input=b'{"query":"\xff"}', capture_output=True, timeout=30
         )
         self.assertEqual(done.returncode, 2, done.stderr)
-        self.assertIn("UTF-8 invalide", done.stderr.decode("utf-8"))
+        self.assertIn("invalid UTF-8", done.stderr.decode("utf-8"))
 
     def test_is_executable_with_python_shebang(self):
         path = os.path.join(HERE, "connector.py")
-        self.assertTrue(os.access(path, os.X_OK), "connector.py doit être exécutable")
+        self.assertTrue(os.access(path, os.X_OK), "connector.py must be executable")
         with open(path, encoding="utf-8") as f:
             self.assertEqual(f.readline(), "#!/usr/bin/env python3\n")
 
