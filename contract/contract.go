@@ -4,10 +4,13 @@
 package contract
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -232,15 +235,78 @@ func decode(raw []byte, v any) error {
 		return errors.New("substitut UTF-16 isolé dans un échappement \\u")
 	}
 	if err := json.Unmarshal(raw, v); err != nil {
-		// Le décodeur recopie un nombre hors type en entier : le message est coupé comme une
-		// valeur citée, au prix de l'enveloppe de l'erreur, que personne ne déballe.
-		msg, long := cut(err.Error())
-		if long {
-			msg += "…"
-		}
-		return fmt.Errorf("JSON invalide\u202f: %s", msg)
+		return errors.New(jsonReason(err, raw))
 	}
 	return nil
+}
+
+// jsonReason traduit une erreur d'encoding/json pour l'auteur du connecteur : le champ fautif, ce
+// qui a été reçu et ce qui était attendu. Le texte anglais du décodeur n'est jamais recopié.
+func jsonReason(err error, raw []byte) string {
+	var typeErr *json.UnmarshalTypeError
+	var syntaxErr *json.SyntaxError
+	switch {
+	case errors.As(err, &typeErr):
+		reason := jsonReceived(typeErr.Value) + " au lieu " + jsonExpected(typeErr.Type)
+		if typeErr.Field == "" {
+			return "JSON invalide\u202f: " + reason
+		}
+		return fmt.Sprintf("JSON invalide\u202f: champ %s\u202f: %s", typeErr.Field, reason)
+	case errors.As(err, &syntaxErr):
+		// Unmarshal ne distingue pas une ligne coupée d'un octet fautif en dernière position ; le
+		// décodeur en flux, lui, rend io.ErrUnexpectedEOF sur une ligne coupée.
+		switch err := json.NewDecoder(bytes.NewReader(raw)).Decode(new(json.RawMessage)); {
+		case errors.Is(err, io.EOF):
+			return "JSON vide"
+		case errors.Is(err, io.ErrUnexpectedEOF):
+			return "JSON incomplet"
+		}
+		return fmt.Sprintf("JSON cassé à l'octet %d", syntaxErr.Offset) // compté à partir de 1
+	}
+	return "JSON illisible"
+}
+
+// jsonReceived nomme la valeur reçue, décrite par encoding/json en « string » ou « number 159.9 ».
+// Un nombre est recopié en entier par le décodeur : il est coupé comme une valeur citée.
+func jsonReceived(value string) string {
+	kind, literal, _ := strings.Cut(value, " ")
+	words := map[string]string{"string": "texte", "number": "nombre", "bool": "booléen", "array": "tableau", "object": "objet"}
+	word, ok := words[kind]
+	if !ok {
+		word = "valeur"
+	}
+	if literal == "" {
+		return word
+	}
+	if head, long := cut(literal); long {
+		literal = head + "…"
+	}
+	return word + " " + literal
+}
+
+// jsonExpected nomme le type Go attendu dans les mots du contrat.
+func jsonExpected(t reflect.Type) string {
+	if t == nil {
+		return "d'une autre valeur"
+	}
+	switch t.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return "d'un entier"
+	case reflect.Float32, reflect.Float64:
+		return "d'un nombre"
+	case reflect.String:
+		return "d'un texte"
+	case reflect.Bool:
+		return "d'un booléen"
+	case reflect.Slice, reflect.Array:
+		return "d'un tableau"
+	case reflect.Struct, reflect.Map:
+		return "d'un objet"
+	case reflect.Pointer:
+		return jsonExpected(t.Elem())
+	}
+	return "d'une autre valeur"
 }
 
 // hasLoneSurrogate dit si raw contient un échappement \uD800 à \uDFFF qui ne forme pas une paire
