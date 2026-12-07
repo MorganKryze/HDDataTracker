@@ -184,8 +184,11 @@ func TestSearchLineLimitIsExact(t *testing.T) {
 
 func TestSearchStopsEndlessOutput(t *testing.T) {
 	c := fake(t, `echo "$L1"; while :; do echo "$L2"; done`)
+	// Un délai long : seul l'arrêt à la borne peut rendre la main avant 5 s.
+	lim := testLimits()
+	lim.Timeout = 30 * time.Second
 	start := time.Now()
-	res, err := Search(context.Background(), c, contract.Criteria{}, testLimits())
+	res, err := Search(context.Background(), c, contract.Criteria{}, lim)
 	if !errors.Is(err, ErrOutputLimit) {
 		t.Fatalf("erreur attendue ErrOutputLimit, reçue %v", err)
 	}
