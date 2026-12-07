@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -293,13 +294,18 @@ func TestValidName(t *testing.T) {
 	}
 }
 
-func TestCriteriaValidate(t *testing.T) {
-	valid := Criteria{
+// validCriteria remplit chaque critère d'une valeur admise.
+func validCriteria() Criteria {
+	return Criteria{
 		Query: "12TB NAS", CapacityGBMin: 8000, CapacityGBMax: 16000, FormFactor: "3.5",
 		Interface: "sata", Class: "nas", Brands: []string{"Seagate"},
 		Conditions: []Condition{ConditionNew, ConditionUsed}, MaxPrice: &Money{Amount: 30000, Currency: "EUR"},
 		ShipTo: "FR", Limit: 1000,
 	}
+}
+
+func TestCriteriaValidate(t *testing.T) {
+	valid := validCriteria()
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("critères valides refusés : %v", err)
 	}
@@ -332,6 +338,129 @@ func TestCriteriaValidate(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			if err := c.c.Validate(); err == nil {
 				t.Errorf("critères acceptés à tort : %+v", c.c)
+			}
+		})
+	}
+}
+
+// listingWith applique set à l'annonce complète, puis la valide.
+func listingWith(t *testing.T, set func(*Listing)) error {
+	t.Helper()
+	l, err := DecodeListing([]byte(fullLine))
+	if err != nil {
+		t.Fatalf("ligne complète refusée : %v", err)
+	}
+	set(&l)
+	return l.Validate()
+}
+
+// descriptionWith applique set à une description valide, puis la valide.
+func descriptionWith(set func(*Description)) error {
+	d := Description{
+		Contract: "1.0", Name: "template-go", Version: "0.1.0", Shop: "Boutique exemple",
+		Criteria: []string{"query"}, Env: []EnvVar{{Name: "TEMPLATE_GO_API_KEY", Required: true}},
+	}
+	set(&d)
+	return d.Validate()
+}
+
+// criteriaWith applique set à des critères valides, puis les valide.
+func criteriaWith(set func(*Criteria)) error {
+	c := validCriteria()
+	set(&c)
+	return c.Validate()
+}
+
+// Chaque champ texte passe par la règle de texte : un contrôle, un bidi ou un remplissage
+// invisible glissé dans n'importe lequel écarte le message, et la raison nomme le champ.
+func TestEveryTextFieldFollowsTheTextRule(t *testing.T) {
+	fields := []struct {
+		name string
+		set  func(t *testing.T, v string) error
+	}{
+		{"id", func(t *testing.T, v string) error { return listingWith(t, func(l *Listing) { l.ID = v }) }},
+		{"title", func(t *testing.T, v string) error { return listingWith(t, func(l *Listing) { l.Title = v }) }},
+		{"url", func(t *testing.T, v string) error {
+			return listingWith(t, func(l *Listing) { l.URL = "https://shop.example/a-1/" + v })
+		}},
+		{"condition_text", func(t *testing.T, v string) error {
+			return listingWith(t, func(l *Listing) { l.ConditionText = v })
+		}},
+		{"seller.name", func(t *testing.T, v string) error { return listingWith(t, func(l *Listing) { l.Seller.Name = v }) }},
+		{"brand", func(t *testing.T, v string) error { return listingWith(t, func(l *Listing) { l.Brand = v }) }},
+		{"model", func(t *testing.T, v string) error { return listingWith(t, func(l *Listing) { l.Model = v }) }},
+		{"version", func(_ *testing.T, v string) error { return descriptionWith(func(d *Description) { d.Version = v }) }},
+		{"shop", func(_ *testing.T, v string) error { return descriptionWith(func(d *Description) { d.Shop = v }) }},
+		{"query", func(_ *testing.T, v string) error { return criteriaWith(func(c *Criteria) { c.Query = v }) }},
+		{"brands", func(_ *testing.T, v string) error {
+			return criteriaWith(func(c *Criteria) { c.Brands = []string{"Seagate", v} })
+		}},
+	}
+	for _, f := range fields {
+		if err := f.set(t, "WDRed"); err != nil {
+			t.Fatalf("champ %s : valeur saine refusée : %v", f.name, err)
+		}
+		// Contrôle sonore, inversion de sens, remplissage hangul.
+		for _, bad := range []rune{0x0007, 0x202E, 0x3164} {
+			t.Run(fmt.Sprintf("%s U+%04X", f.name, bad), func(t *testing.T) {
+				err := f.set(t, "WD"+string(bad)+"Red")
+				if err == nil {
+					t.Fatal("valeur acceptée à tort")
+				}
+				if !strings.Contains(err.Error(), f.name) {
+					t.Errorf("la raison ne nomme pas le champ %s : %v", f.name, err)
+				}
+			})
+		}
+	}
+}
+
+// Chaque champ à liste ou à format fixe refuse une valeur hors de sa liste, et la raison nomme
+// le champ.
+func TestEveryListFieldRefusesAnOutsideValue(t *testing.T) {
+	cases := []struct {
+		field string
+		err   func(t *testing.T) error
+	}{
+		{"condition", func(t *testing.T) error { return listingWith(t, func(l *Listing) { l.Condition = "mint" }) }},
+		{"availability", func(t *testing.T) error { return listingWith(t, func(l *Listing) { l.Availability = "maybe" }) }},
+		{"buying_format", func(t *testing.T) error { return listingWith(t, func(l *Listing) { l.BuyingFormat = "barter" }) }},
+		{"form_factor", func(t *testing.T) error { return listingWith(t, func(l *Listing) { l.FormFactor = "5.25" }) }},
+		{"interface", func(t *testing.T) error { return listingWith(t, func(l *Listing) { l.Interface = "ide" }) }},
+		{"item_country", func(t *testing.T) error { return listingWith(t, func(l *Listing) { l.ItemCountry = "FRA" }) }},
+		{"ends_at", func(t *testing.T) error { return listingWith(t, func(l *Listing) { l.EndsAt = "demain" }) }},
+		{"price.currency", func(t *testing.T) error { return listingWith(t, func(l *Listing) { l.Price.Currency = "eur" }) }},
+		{"shipping.currency", func(t *testing.T) error {
+			return listingWith(t, func(l *Listing) { l.Shipping.Currency = "eur" })
+		}},
+		{"contract", func(*testing.T) error { return descriptionWith(func(d *Description) { d.Contract = "2.0" }) }},
+		{"name", func(*testing.T) error { return descriptionWith(func(d *Description) { d.Name = "Ma Boutique" }) }},
+		{"criteria", func(*testing.T) error {
+			return descriptionWith(func(d *Description) { d.Criteria = []string{"query", "colour"} })
+		}},
+		{"env", func(*testing.T) error {
+			return descriptionWith(func(d *Description) { d.Env[0].Name = "TEMPLATE_GO_api" })
+		}},
+		{"form_factor", func(*testing.T) error { return criteriaWith(func(c *Criteria) { c.FormFactor = "5.25" }) }},
+		{"interface", func(*testing.T) error { return criteriaWith(func(c *Criteria) { c.Interface = "ide" }) }},
+		{"class", func(*testing.T) error { return criteriaWith(func(c *Criteria) { c.Class = "gaming" }) }},
+		// unknown décrit une annonce, pas une recherche.
+		{"conditions", func(*testing.T) error {
+			return criteriaWith(func(c *Criteria) { c.Conditions = []Condition{ConditionUnknown} })
+		}},
+		{"ship_to", func(*testing.T) error { return criteriaWith(func(c *Criteria) { c.ShipTo = "fr" }) }},
+		{"max_price.currency", func(*testing.T) error {
+			return criteriaWith(func(c *Criteria) { c.MaxPrice.Currency = "eur" })
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.field, func(t *testing.T) {
+			err := c.err(t)
+			if err == nil {
+				t.Fatal("valeur acceptée à tort")
+			}
+			if !strings.Contains(err.Error(), c.field) {
+				t.Errorf("la raison ne nomme pas le champ %s : %v", c.field, err)
 			}
 		})
 	}
