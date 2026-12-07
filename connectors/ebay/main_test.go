@@ -662,7 +662,7 @@ func ebayError(t *testing.T, body []byte) *fake {
 
 func TestEbayErrorMessageIsCutAt200Characters(t *testing.T) {
 	body, err := json.Marshal(map[string]any{"errors": []map[string]any{
-		{"errorId": 12001, "message": strings.Repeat("ø", 300)},
+		{"errorId": 12001, "message": strings.Repeat("\u00f8", 300)},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -672,12 +672,12 @@ func TestEbayErrorMessageIsCutAt200Characters(t *testing.T) {
 	if code != contract.ExitError {
 		t.Errorf("code %d, expected %d", code, contract.ExitError)
 	}
-	for _, want := range []string{"500", "12001", strings.Repeat("ø", 200) + "…"} {
+	for _, want := range []string{"500", "12001", strings.Repeat("\u00f8", 200) + "…"} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("stderr %q does not hold %q", errOut, want)
 		}
 	}
-	if strings.Contains(errOut, strings.Repeat("ø", 201)) {
+	if strings.Contains(errOut, strings.Repeat("\u00f8", 201)) {
 		t.Errorf("message over 200 characters on stderr: %q", errOut)
 	}
 }
@@ -718,7 +718,7 @@ func TestEbayErrorNeverQuotesTheWholeBody(t *testing.T) {
 // quotation marks or a letter outside ASCII. It returns -1 when there is none.
 func notEnglish(s string) rune {
 	for _, r := range s {
-		if r == '\u202f' || r == '«' || r == '»' || (r > unicode.MaxASCII && unicode.IsLetter(r)) {
+		if r == '\u202f' || r == '\u00ab' || r == '\u00bb' || (r > unicode.MaxASCII && unicode.IsLetter(r)) {
 			return r
 		}
 	}
