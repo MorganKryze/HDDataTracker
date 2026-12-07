@@ -461,3 +461,51 @@ func TestDefaultLimitsMatchTheContract(t *testing.T) {
 		}
 	}
 }
+
+// Un connecteur qu'on ne peut pas lancer est signalé en français, avec ce que son auteur corrige :
+// le texte de fork/exec ne doit pas atteindre le rapport.
+func TestLaunchErrorsAreFrench(t *testing.T) {
+	dir := t.TempDir()
+	notExec := filepath.Join(dir, "not-exec")
+	noShebang := filepath.Join(dir, "no-shebang")
+	if os.WriteFile(notExec, []byte("#!/bin/sh\necho x\n"), 0o644) != nil || os.WriteFile(noShebang, []byte("echo x\n"), 0o755) != nil {
+		t.Fatal("écriture des faux connecteurs")
+	}
+	cases := []struct{ name, path, want string }{
+		{"absent", filepath.Join(dir, "nope"), "fichier introuvable"},
+		{"non exécutable", notExec, "accès refusé, le connecteur doit être exécutable (chmod +x)"},
+		{"script sans ligne #!", noShebang, "format d'exécutable inconnu, un script commence par une ligne #!"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Describe(context.Background(), c.path, testLimits())
+			if err == nil {
+				t.Fatal("connecteur lancé à tort")
+			}
+			if msg := err.Error(); !strings.Contains(msg, "describe : lancement impossible : "+c.want) {
+				t.Errorf("raison %q, attendu %q", msg, c.want)
+			}
+			for _, english := range []string{"fork/exec", "no such file", "permission denied", "exec format error"} {
+				if strings.Contains(err.Error(), english) {
+					t.Errorf("raison en anglais (%q) : %q", english, err.Error())
+				}
+			}
+		})
+	}
+}
+
+// Un processus lancé par le connecteur qui garde stderr ouvert après sa sortie fait expirer
+// WaitDelay : la raison le dit en français.
+func TestOutputHeldOpenAfterExitIsReportedInFrench(t *testing.T) {
+	c := fake(t, `echo "$L1"; sleep 3 >/dev/null &`)
+	res, err := Search(context.Background(), c, contract.Criteria{}, testLimits())
+	if err == nil {
+		t.Fatal("sortie d'erreur gardée ouverte non signalée")
+	}
+	if msg := err.Error(); !strings.Contains(msg, "search : stderr encore ouvert après la sortie du connecteur") || strings.Contains(msg, "WaitDelay") {
+		t.Errorf("raison %q", msg)
+	}
+	if len(res.Listings) != 1 {
+		t.Errorf("annonce lue perdue : %+v", res.Listings)
+	}
+}
