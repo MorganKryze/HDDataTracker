@@ -428,12 +428,35 @@ func checkText(field, v string, maxRunes int, required bool) error {
 	if n := utf8.RuneCountInString(v); n > maxRunes {
 		return fmt.Errorf("champ %s\u202f: %d caractères, %d au plus", field, n, maxRunes)
 	}
+	prev := rune(-1)
 	for _, r := range v {
-		if !unicode.IsGraphic(r) {
+		if !visible(r, prev) {
 			return fmt.Errorf("champ %s\u202f: caractère U+%04X refusé", field, r)
 		}
+		prev = r
 	}
 	return nil
+}
+
+// emojiSelector demande le rendu emoji du caractère qui le précède : sans lui, un cœur dans un
+// titre peut s'afficher en simple symbole texte.
+const emojiSelector = 0xFE0F
+
+// visible dit si r passe la liste blanche, prev étant le caractère qui le précède (-1 en tête,
+// qui n'est pas graphique).
+// Certains caractères graphiques restent invisibles : remplissages hangul, points ignorables par
+// défaut, sélecteurs de variante. Une suite de sélecteurs cacherait des données sous un titre
+// d'apparence anodine. Seul le sélecteur emoji passe, une fois, juste après un caractère visible
+// qui n'est ni une marque ni lui-même un sélecteur.
+func visible(r, prev rune) bool {
+	if !unicode.IsGraphic(r) || unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) {
+		return false
+	}
+	if !unicode.Is(unicode.Variation_Selector, r) {
+		return true
+	}
+	// Un sélecteur est lui-même une marque (Mn) : la condition refuse aussi deux sélecteurs de suite.
+	return r == emojiSelector && unicode.IsGraphic(prev) && !unicode.Is(unicode.M, prev)
 }
 
 func checkURL(raw string) error {

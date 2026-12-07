@@ -63,9 +63,12 @@ func TestDecodeListingAcceptsMinimalAndFullLines(t *testing.T) {
 
 	// Une paire de substituts complète est un seul caractère visible ; une barre oblique
 	// échappée suivie de « ud800 » n'est que du texte.
+	// Un sélecteur emoji juste après un caractère visible garde l'emoji d'une vraie annonce.
 	for raw, want := range map[string]string{
-		`WD\ud83d\udcbeRed`: "WD\U0001F4BERed",
-		`WD\\ud800Red`:      `WD\ud800Red`,
+		`WD\ud83d\udcbeRed`:    "WD\U0001F4BERed",
+		`WD\\ud800Red`:         `WD\ud800Red`,
+		`WD Red \u2764\ufe0f`:  "WD Red \u2764\ufe0f",
+		`Lot de 1\ufe0f\u20e3`: "Lot de 1\ufe0f\u20e3",
 	} {
 		l, err = DecodeListing([]byte(withTitle(raw)))
 		if err != nil {
@@ -131,6 +134,18 @@ func TestDecodeListingRejectsBrokenLines(t *testing.T) {
 		{"substitut haut suivi d'un autre échappement", withTitle(`WD\ud800\u0041Red`)},
 		{"substitut haut en fin de texte", withTitle(`WD\ud800`)},
 		{"substitut isolé dans le vendeur", withField(`"seller":{"name":"ven\udfffdeur"}`)},
+		// Caractères graphiques mais invisibles : ils passeraient IsGraphic seul.
+		{"vendeur suivi d'un remplissage hangul", withField(`"seller":{"name":"vendeur\u3164"}`)},
+		{"remplissage hangul de tête", withTitle(`WD\u115fRed`)},
+		{"remplissage hangul de demi-chasse", withTitle(`WD\uffa0Red`)},
+		{"graphème combinant invisible", withTitle(`WD\u034fRed`)},
+		{"voyelle khmer invisible", withTitle(`WD\u17b4Red`)},
+		{"sélecteur de variante mongol", withTitle(`WD\u180bRed`)},
+		{"sélecteur de variante supplémentaire", withTitle(`WD Red\udb40\udd00`)},
+		{"sélecteur de texte après une lettre", withTitle(`WD\ufe0eRed`)},
+		{"sélecteur emoji en tête", withTitle(`\ufe0fWD Red`)},
+		{"sélecteur emoji après une marque", withTitle(`WD e\u0301\ufe0f`)},
+		{"sélecteurs emoji répétés", withTitle(`WD \u2764\ufe0f\ufe0f`)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
