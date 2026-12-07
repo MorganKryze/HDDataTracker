@@ -84,31 +84,30 @@ func TestSearchLinesAreValidListings(t *testing.T) {
 }
 
 func TestSearchAppliesCriteria(t *testing.T) {
-	all := len(searchListings(t, `{}`))
+	// Exemples : exemple-1 IronWolf 8 To d'occasion à 159,00 EUR, exemple-2 WD Red 12 To neuf à
+	// 239,90 EUR, exemple-3 Toshiba 16 To reconditionné à 319,90 EUR. Les bornes sont incluses.
 	cases := []struct {
 		criteria string
-		keep     func(contract.Listing) bool
+		want     []string
 	}{
-		{`{"query":"ironwolf"}`, func(l contract.Listing) bool { return strings.Contains(strings.ToLower(l.Title), "ironwolf") }},
-		{`{"capacity_gb_min":12000}`, func(l contract.Listing) bool { return l.CapacityGB >= 12000 }},
-		{`{"capacity_gb_max":12000}`, func(l contract.Listing) bool { return l.CapacityGB <= 12000 }},
-		{`{"conditions":["used"]}`, func(l contract.Listing) bool { return l.Condition == contract.ConditionUsed }},
-		{`{"max_price":{"amount":20000,"currency":"EUR"}}`, func(l contract.Listing) bool { return l.Price.Amount <= 20000 }},
-		{`{"limit":1}`, func(contract.Listing) bool { return true }},
+		{`{"query":"ironwolf"}`, []string{"exemple-1"}},
+		{`{"query":"IronWolf 8"}`, []string{"exemple-1"}},
+		// Chaque mot doit figurer dans le titre : un mot présent ne suffit pas.
+		{`{"query":"ironwolf toshiba"}`, []string{}},
+		{`{"capacity_gb_min":12000}`, []string{"exemple-2", "exemple-3"}},
+		{`{"capacity_gb_max":12000}`, []string{"exemple-1", "exemple-2"}},
+		{`{"capacity_gb_min":12000,"capacity_gb_max":12000}`, []string{"exemple-2"}},
+		{`{"conditions":["used"]}`, []string{"exemple-1"}},
+		{`{"conditions":["new","refurbished"]}`, []string{"exemple-2", "exemple-3"}},
+		{`{"max_price":{"amount":15900,"currency":"EUR"}}`, []string{"exemple-1"}},
+		{`{"max_price":{"amount":15899,"currency":"EUR"}}`, []string{}},
+		{`{"max_price":{"amount":23990,"currency":"EUR"}}`, []string{"exemple-1", "exemple-2"}},
+		{`{"max_price":{"amount":20000,"currency":"USD"}}`, []string{}},
 	}
 	for _, c := range cases {
-		got := searchListings(t, c.criteria)
-		if len(got) == 0 || len(got) >= all {
-			t.Errorf("%s : %d annonces sur %d, le critère doit réduire la sortie sans la vider", c.criteria, len(got), all)
+		if got := ids(searchListings(t, c.criteria)); !slices.Equal(got, c.want) {
+			t.Errorf("%s : %v, attendu %v", c.criteria, got, c.want)
 		}
-		for _, l := range got {
-			if !c.keep(l) {
-				t.Errorf("%s : annonce %q gardée à tort", c.criteria, l.ID)
-			}
-		}
-	}
-	if got := searchListings(t, `{"max_price":{"amount":20000,"currency":"USD"}}`); len(got) != 0 {
-		t.Errorf("un prix maximum dans une autre devise garde %d annonces", len(got))
 	}
 }
 
