@@ -364,11 +364,20 @@ func TestDemoBuild(t *testing.T) {
 		if len(sent) == 0 {
 			t.Fatal("aucun appel reçu par le faux eBay")
 		}
-		leaked := base64.StdEncoding.EncodeToString([]byte(id + ":" + secret))
+		basic := 0
 		for _, auth := range sent {
-			if strings.Contains(auth, leaked) || strings.Contains(auth, id) {
-				t.Errorf("le faux eBay a reçu la clé de l'environnement : %q", auth)
+			raw, ok := strings.CutPrefix(auth, "Basic ")
+			if !ok {
+				continue
 			}
+			basic++
+			dec, err := base64.StdEncoding.DecodeString(raw)
+			if err != nil || string(dec) != "demo:demo" {
+				t.Errorf("token request sent credentials %q (%v), expected exactly demo:demo", dec, err)
+			}
+		}
+		if basic == 0 {
+			t.Error("no token request with Basic credentials reached the fake eBay")
 		}
 		if strings.Contains(out.String()+errOut.String(), "valeur-temoin") {
 			t.Errorf("la clé apparaît dans la sortie : stdout %q, stderr %q", out.String(), errOut.String())
