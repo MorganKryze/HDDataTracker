@@ -184,6 +184,9 @@ func TestGetOtherFailuresAreNeverNotFound(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFake(t, c.routes(t))
+			// Un délai de recherche bien plus long que la borne d'attente : une lecture qui le
+			// prendrait à la place du sien dépasserait les 4 s sur le serveur bloqué.
+			f.cfg.searchTimeout = 10 * time.Second
 			start := time.Now()
 			code, out, errOut := call(t, f.cfg, "get", getInput)
 			if elapsed := time.Since(start); elapsed > 4*time.Second {
