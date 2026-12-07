@@ -22,6 +22,10 @@ Le binaire est écrit dans `bin/hddatatracker`.
 
 La commande lance le connecteur sur chaque opération du contrat (`describe`, `search`, `get`, puis `get` d'un id inconnu) et termine par un verdict : `conforme au contrat 1.0` ou `non conforme au contrat 1.0`, avec la raison de chaque échec.
 
+## Connecteur eBay
+
+Le dépôt fournit un connecteur eBay France, construit par `make build` dans `bin/ebay`. Il lit les annonces par l'API officielle Browse et demande une clé eBay, lue dans `EBAY_CLIENT_ID` et `EBAY_CLIENT_SECRET`. La création de la clé et l'épreuve réelle `make test-real` sont décrites dans [son README](connectors/ebay/README.md).
+
 ## Écrire un connecteur
 
 Deux modèles conformes servent de point de départ, sans réseau ni clé :

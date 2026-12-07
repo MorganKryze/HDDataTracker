@@ -1,9 +1,11 @@
-// Package hddatatracker n'a que ce test : il tient la cible check-templates du Makefile, que la CI
-// lance, aux deux modèles. Sans lui, une recette amputée d'un modèle passerait le portail en vert.
+// Package hddatatracker n'a que ce test : il tient les cibles du Makefile que le portail ne lance
+// pas lui-même. check-templates doit vérifier les deux modèles ; test-real doit s'arrêter sans clé
+// et ne jamais montrer de valeur. Sans lui, une recette altérée passerait le portail en vert.
 package hddatatracker
 
 import (
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -54,5 +56,47 @@ func TestCIRunsCheckTemplates(t *testing.T) {
 	}
 	if !strings.Contains(string(data), "- run: make check-templates\n") {
 		t.Error("la CI ne lance plus make check-templates : les modèles ne seraient plus vérifiés par la CLI")
+	}
+}
+
+// TestRealProofStopsWithoutKeyAndHidesValues lance la garde de make test-real avec une variable au
+// moins vide. Le Makefile n'en reçoit jamais la vraie clé : les EBAY_* de l'environnement sont
+// retirées, une valeur témoin les remplace. -o build saute la compilation : seule la garde compte.
+func TestRealProofStopsWithoutKeyAndHidesValues(t *testing.T) {
+	if _, err := exec.LookPath("make"); err != nil {
+		t.Fatalf("make introuvable : la garde de test-real n'est pas vérifiable : %v", err)
+	}
+	const sentinel = "valeur-temoin-jamais-affichee"
+	base := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return strings.HasPrefix(name, "EBAY_") || slices.Contains([]string{"MAKEFLAGS", "MFLAGS", "MAKELEVEL"}, name)
+	})
+	for _, tc := range []struct {
+		name  string
+		extra []string
+		want  string
+	}{
+		{"aucune variable", nil, "EBAY_CLIENT_ID longueur 0, EBAY_CLIENT_SECRET longueur 0"},
+		{"identifiant seul", []string{"EBAY_CLIENT_ID=" + sentinel}, "EBAY_CLIENT_ID longueur 29, EBAY_CLIENT_SECRET longueur 0"},
+		{"secret seul", []string{"EBAY_CLIENT_SECRET=" + sentinel}, "EBAY_CLIENT_ID longueur 0, EBAY_CLIENT_SECRET longueur 29"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.Command("make", "-o", "build", "test-real")
+			cmd.Env = append(slices.Clone(base), tc.extra...)
+			out, err := cmd.CombinedOutput()
+			got := string(out)
+			if err == nil {
+				t.Errorf("make test-real sort avec 0 sans clé complète ; sortie :\n%s", got)
+			}
+			if !strings.Contains(got, "épreuve réelle non lancée") || !strings.Contains(got, tc.want) {
+				t.Errorf("message attendu %q absent ; sortie :\n%s", tc.want, got)
+			}
+			if strings.Contains(got, "TestRealSearchAndGet") {
+				t.Errorf("l'épreuve réelle part avant la garde ; sortie :\n%s", got)
+			}
+			if strings.Contains(got, sentinel) {
+				t.Errorf("la valeur d'une variable s'affiche ; sortie :\n%s", got)
+			}
+		})
 	}
 }

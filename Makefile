@@ -1,7 +1,8 @@
-.PHONY: build lint test vuln check-templates
+.PHONY: build lint test vuln check-templates test-real
 
 build:
 	go build -o bin/hddatatracker ./cmd/hddatatracker
+	go build -o bin/ebay ./connectors/ebay
 
 lint:
 	go vet ./... && test -z "$$(gofmt -l .)"
@@ -20,3 +21,15 @@ check-templates: build
 	go build -o bin/template-go ./connectors/template-go
 	./bin/hddatatracker connector check ./bin/template-go
 	./bin/hddatatracker connector check ./connectors/template-python/connector.py
+
+# Épreuve réelle sur l'API eBay, lancée à la main, jamais en CI. Sans clé, elle s'arrête avant
+# tout appel et ne montre que la longueur des variables, jamais leur valeur.
+# \342\200\257 est l'espace fine insécable (U+202F) écrite en octets pour printf.
+test-real: build
+	@if [ -z "$$EBAY_CLIENT_ID" ] || [ -z "$$EBAY_CLIENT_SECRET" ]; then \
+		printf 'épreuve réelle non lancée\342\200\257: EBAY_CLIENT_ID longueur %d, EBAY_CLIENT_SECRET longueur %d\n' \
+			"$${#EBAY_CLIENT_ID}" "$${#EBAY_CLIENT_SECRET}" >&2; \
+		exit 2; \
+	fi
+	go test -tags real -count=1 -v -run TestRealSearchAndGet ./connectors/ebay
+	./bin/hddatatracker connector check ./bin/ebay --criteria connectors/ebay/testdata/real-criteria.json
