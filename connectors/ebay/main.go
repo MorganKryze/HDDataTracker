@@ -67,9 +67,13 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	case "describe":
 		err = describe(stdout)
 	case "search":
-		err = search(ctx, stdin, stdout, stderr, cfg)
+		if cfg, err = buildEndpoints(cfg); err == nil {
+			err = search(ctx, stdin, stdout, stderr, cfg)
+		}
 	case "get":
-		err = get(ctx, stdin, stdout, cfg)
+		if cfg, err = buildEndpoints(cfg); err == nil {
+			err = get(ctx, stdin, stdout, cfg)
+		}
 	default:
 		err = fmt.Errorf("%w\u202f: opération inconnue «\u202f%s\u202f», attendu describe ou search", errBadInput, args[0])
 	}
@@ -104,10 +108,10 @@ func describe(stdout io.Writer) error {
 		Version:  version,
 		Shop:     shop,
 		Criteria: []string{"query", "conditions", "max_price", "ship_to", "limit"},
-		Env: []contract.EnvVar{
+		Env: append([]contract.EnvVar{
 			{Name: envClientID, Required: true},
 			{Name: envClientSecret, Required: true},
-		},
+		}, buildEnv...),
 		// Quota Browse par défaut d'un compte eBay.
 		Limits: contract.Limits{RequestsPerDay: 5000, MaxResults: contract.MaxLimit},
 	})
