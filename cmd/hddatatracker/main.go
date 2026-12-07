@@ -25,6 +25,13 @@ var version = "dev"
 // errNotConforming n'est jamais affichée : le rapport dit déjà « non conforme ».
 var errNotConforming = errors.New("connecteur non conforme")
 
+// errInterrupted dit qu'un signal a arrêté la vérification : elle ne dit alors rien du connecteur.
+var errInterrupted = errors.New("vérification interrompue")
+
+// exitInterrupted est le code d'un programme arrêté par Ctrl-C (128 + SIGINT), distinct du code 1
+// d'un connecteur non conforme.
+const exitInterrupted = 130
+
 func main() {
 	os.Exit(execute(os.Args[1:], os.Stdout, os.Stderr))
 }
@@ -49,6 +56,9 @@ func execute(args []string, stdout, stderr io.Writer) int {
 	if err := root.ExecuteContext(ctx); err != nil {
 		if !errors.Is(err, errNotConforming) {
 			fmt.Fprintf(stderr, "Erreur : %v\n", err)
+		}
+		if errors.Is(err, errInterrupted) {
+			return exitInterrupted
 		}
 		return 1
 	}
@@ -107,6 +117,10 @@ func connectorCmd() *cobra.Command {
 				return fmt.Errorf("chemin du connecteur : %w", err)
 			}
 			r := connector.Check(cmd.Context(), path, crit)
+			// L'étape coupée par le signal passerait pour un échec du connecteur : pas de rapport.
+			if cmd.Context().Err() != nil {
+				return errInterrupted
+			}
 			if err := r.Write(cmd.OutOrStdout()); err != nil {
 				return err
 			}

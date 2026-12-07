@@ -162,7 +162,8 @@ func waitPID(t *testing.T, file string) int {
 }
 
 // Le connecteur tourne dans son propre groupe de processus : le signal reçu par la CLI doit
-// l'arrêter, sinon il survit orphelin et sans délai.
+// l'arrêter, sinon il survit orphelin et sans délai. Une interruption ne dit rien du connecteur :
+// aucun verdict, et le code 130 la distingue d'un connecteur non conforme.
 func TestSignalStopsConnector(t *testing.T) {
 	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
 		t.Run(sig.String(), func(t *testing.T) {
@@ -178,10 +179,14 @@ esac
 			if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			done := make(chan int, 1)
+			type result struct {
+				code        int
+				out, errOut string
+			}
+			done := make(chan result, 1)
 			go func() {
-				code, _, _ := run("connector", "check", path)
-				done <- code
+				code, out, errOut := run("connector", "check", path)
+				done <- result{code, out, errOut}
 			}()
 
 			// Le pid écrit prouve que execute tourne déjà : le signal arrive après son abonnement.
@@ -190,9 +195,15 @@ esac
 				t.Fatal(err)
 			}
 			select {
-			case code := <-done:
-				if code != 1 {
-					t.Fatalf("code %d après %v", code, sig)
+			case r := <-done:
+				if r.code != 130 {
+					t.Errorf("code %d après %v, attendu 130", r.code, sig)
+				}
+				if r.out != "" {
+					t.Errorf("stdout après %v : %q", sig, r.out)
+				}
+				if !strings.Contains(r.errOut, "vérification interrompue") || strings.Contains(r.errOut, "signal received") {
+					t.Errorf("stderr après %v : %q", sig, r.errOut)
 				}
 			case <-time.After(6 * time.Second):
 				t.Fatalf("la commande ne rend pas la main après %v", sig)
