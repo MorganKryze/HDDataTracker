@@ -157,6 +157,15 @@ func TestGetOtherFailuresAreNeverNotFound(t *testing.T) {
 		{"lecture 400", withItem(func(t *testing.T) http.HandlerFunc {
 			return serveFile(t, "error_500.json", http.StatusBadRequest)
 		}), contract.ExitError},
+		{"lecture 401", withItem(func(t *testing.T) http.HandlerFunc {
+			return serveFile(t, "error_500.json", http.StatusUnauthorized)
+		}), contract.ExitError},
+		{"lecture 403", withItem(func(t *testing.T) http.HandlerFunc {
+			return serveFile(t, "error_500.json", http.StatusForbidden)
+		}), contract.ExitError},
+		{"lecture 410", withItem(func(t *testing.T) http.HandlerFunc {
+			return serveFile(t, "error_500.json", http.StatusGone)
+		}), contract.ExitError},
 		{"lecture 409 article à variantes", withItem(func(t *testing.T) http.HandlerFunc {
 			return serveFile(t, "error_409.json", http.StatusConflict)
 		}), contract.ExitError},
