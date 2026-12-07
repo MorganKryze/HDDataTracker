@@ -104,6 +104,8 @@ func TestDecodeListingRejectsBrokenLines(t *testing.T) {
 		{"url javascript", strings.Replace(minimalLine, `https://shop.example/itm/123456789`, `javascript:alert(1)`, 1)},
 		{"url http", strings.Replace(minimalLine, `https://`, `http://`, 1)},
 		{"url relative", strings.Replace(minimalLine, `https://shop.example/itm/123456789`, `/itm/123456789`, 1)},
+		{"url sans hôte opaque", strings.Replace(minimalLine, `https://shop.example/itm/123456789`, `https:foo`, 1)},
+		{"url sans hôte à trois barres", strings.Replace(minimalLine, `https://shop.example/itm/123456789`, `https:///itm/123456789`, 1)},
 		{"prix nul", strings.Replace(minimalLine, `"amount":18990`, `"amount":0`, 1)},
 		{"prix négatif", strings.Replace(minimalLine, `"amount":18990`, `"amount":-18990`, 1)},
 		{"prix décimal", strings.Replace(minimalLine, `"amount":18990`, `"amount":189.90`, 1)},
