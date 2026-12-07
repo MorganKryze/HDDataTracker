@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"unicode"
 	"unicode/utf16"
@@ -152,6 +153,9 @@ var (
 	currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
 	countryRe  = regexp.MustCompile(`^[A-Z]{2}$`)
 	versionRe  = regexp.MustCompile(`^([0-9]+)\.[0-9]+$`)
+	// Le navigateur réécrit un hôte non ASCII (U+3002 y devient un point, un homographe
+	// cyrillique imite un domaine connu) : un domaine international s'écrit en punycode (xn--).
+	hostRe = regexp.MustCompile(`^[A-Za-z0-9.-]+$`)
 
 	listingConditions  = []Condition{ConditionNew, ConditionRefurbished, ConditionUsed, ConditionUnknown}
 	criteriaConditions = []Condition{ConditionNew, ConditionRefurbished, ConditionUsed}
@@ -163,9 +167,19 @@ var (
 )
 
 // ValidName dit si un nom de connecteur respecte le format du contrat : minuscules, chiffres et
-// tirets, 40 caractères au plus, sans tiret en tête.
+// tirets, 40 caractères au plus, sans tiret en tête ni deux tirets de suite. Ce dernier interdit
+// garde lisible le préfixe des variables (envPrefix), où un tiret devient un tiret bas.
 func ValidName(name string) bool {
-	return nameRe.MatchString(name)
+	return nameRe.MatchString(name) && !strings.Contains(name, "--")
+}
+
+// envPrefix est le préfixe des variables qu'un connecteur peut déclarer : son nom en majuscules,
+// tirets changés en tirets bas, suivi d'un tiret bas (ma-boutique donne MA_BOUTIQUE_). Un
+// connecteur au nom sans rapport ne peut plus réclamer EBAY_CLIENT_SECRET. Un nom qui prolonge
+// celui d'un autre le peut encore (ebay-client couvre EBAY_CLIENT_) : l'installation affiche donc
+// les variables déclarées.
+func envPrefix(name string) string {
+	return strings.ToUpper(strings.ReplaceAll(name, "-", "_")) + "_"
 }
 
 // CompatibleVersion accepte une version du contrat 1.x et refuse toute autre, en nommant la
@@ -173,10 +187,10 @@ func ValidName(name string) bool {
 func CompatibleVersion(v string) error {
 	m := versionRe.FindStringSubmatch(v)
 	if m == nil {
-		return fmt.Errorf("version du contrat %q illisible\u202f: ce cœur parle le contrat %s", v, Version)
+		return fmt.Errorf("version du contrat %s illisible\u202f: ce cœur parle le contrat %s", quote(v), Version)
 	}
 	if m[1] != strconv.Itoa(Major) {
-		return fmt.Errorf("version du contrat %q incompatible\u202f: ce cœur parle le contrat %s", v, Version)
+		return fmt.Errorf("version du contrat %s incompatible\u202f: ce cœur parle le contrat %s", quote(v), Version)
 	}
 	return nil
 }
@@ -218,7 +232,13 @@ func decode(raw []byte, v any) error {
 		return errors.New("substitut UTF-16 isolé dans un échappement \\u")
 	}
 	if err := json.Unmarshal(raw, v); err != nil {
-		return fmt.Errorf("JSON invalide\u202f: %w", err)
+		// Le décodeur recopie un nombre hors type en entier : le message est coupé comme une
+		// valeur citée, au prix de l'enveloppe de l'erreur, que personne ne déballe.
+		msg, long := cut(err.Error())
+		if long {
+			msg += "…"
+		}
+		return fmt.Errorf("JSON invalide\u202f: %s", msg)
 	}
 	return nil
 }
@@ -281,7 +301,7 @@ func (l Listing) Validate() error {
 		}
 	}
 	if !slices.Contains(listingConditions, l.Condition) {
-		return fmt.Errorf("champ condition\u202f: %q hors de %v", l.Condition, listingConditions)
+		return fmt.Errorf("champ condition\u202f: %s hors de %v", quote(string(l.Condition)), listingConditions)
 	}
 	if s := l.Seller; s != nil {
 		if err := checkText("seller.name", s.Name, MaxTextRunes, true); err != nil {
@@ -301,7 +321,7 @@ func (l Listing) Validate() error {
 		return err
 	}
 	if l.CapacityGB < 0 || l.CapacityGB > MaxCapacityGB {
-		return fmt.Errorf("champ capacity_gb\u202f: %d hors de 1 à %d", l.CapacityGB, MaxCapacityGB)
+		return fmt.Errorf("champ capacity_gb\u202f: %d hors de 0 à %d", l.CapacityGB, MaxCapacityGB)
 	}
 	if err := checkEnum("form_factor", l.FormFactor, formFactors); err != nil {
 		return err
@@ -317,11 +337,11 @@ func (l Listing) Validate() error {
 		}
 	}
 	if l.ItemCountry != "" && !countryRe.MatchString(l.ItemCountry) {
-		return fmt.Errorf("champ item_country\u202f: %q n'est pas un code pays ISO 3166 (FR, DE)", l.ItemCountry)
+		return fmt.Errorf("champ item_country\u202f: %s n'est pas un code pays ISO 3166 (FR, DE)", quote(l.ItemCountry))
 	}
 	if l.EndsAt != "" {
 		if _, err := time.Parse(time.RFC3339, l.EndsAt); err != nil {
-			return fmt.Errorf("champ ends_at\u202f: %q n'est pas une date RFC 3339", l.EndsAt)
+			return fmt.Errorf("champ ends_at\u202f: %s n'est pas une date RFC 3339", quote(l.EndsAt))
 		}
 	}
 	return nil
@@ -333,7 +353,7 @@ func (d Description) Validate() error {
 		return fmt.Errorf("champ contract\u202f: %w", err)
 	}
 	if !ValidName(d.Name) {
-		return fmt.Errorf("champ name\u202f: %q invalide (minuscules, chiffres et tirets, 40 au plus)", d.Name)
+		return fmt.Errorf("champ name\u202f: %s invalide (minuscules, chiffres et tirets, 40 au plus)", quote(d.Name))
 	}
 	if err := checkText("version", d.Version, MaxTextRunes, true); err != nil {
 		return err
@@ -343,12 +363,15 @@ func (d Description) Validate() error {
 	}
 	for _, k := range d.Criteria {
 		if !slices.Contains(CriteriaKeys, k) {
-			return fmt.Errorf("champ criteria\u202f: clé %q inconnue du contrat %s", k, Version)
+			return fmt.Errorf("champ criteria\u202f: clé %s inconnue du contrat %s", quote(k), Version)
 		}
 	}
 	for _, e := range d.Env {
 		if !envRe.MatchString(e.Name) {
-			return fmt.Errorf("champ env\u202f: nom %q invalide (A-Z, 0-9 et _, une lettre en tête)", e.Name)
+			return fmt.Errorf("champ env\u202f: nom %s invalide (A-Z, 0-9 et _, une lettre en tête)", quote(e.Name))
+		}
+		if p := envPrefix(d.Name); !strings.HasPrefix(e.Name, p) {
+			return fmt.Errorf("champ env\u202f: %s ne commence pas par %s, le préfixe du connecteur %s", quote(e.Name), p, d.Name)
 		}
 		if slices.Contains(ReservedEnv, e.Name) {
 			return fmt.Errorf("champ env\u202f: %s est toujours transmise, elle ne se déclare pas", e.Name)
@@ -371,18 +394,18 @@ func (c Criteria) Validate() error {
 		return err
 	}
 	if c.Limit < 0 || c.Limit > MaxLimit {
-		return fmt.Errorf("critère limit\u202f: %d hors de 1 à %d", c.Limit, MaxLimit)
+		return fmt.Errorf("champ limit\u202f: %d hors de 0 à %d", c.Limit, MaxLimit)
 	}
 	for _, f := range []struct {
 		name  string
 		value int64
 	}{{"capacity_gb_min", c.CapacityGBMin}, {"capacity_gb_max", c.CapacityGBMax}} {
 		if f.value < 0 || f.value > MaxCapacityGB {
-			return fmt.Errorf("critère %s\u202f: %d hors de 1 à %d", f.name, f.value, MaxCapacityGB)
+			return fmt.Errorf("champ %s\u202f: %d hors de 0 à %d", f.name, f.value, MaxCapacityGB)
 		}
 	}
 	if c.CapacityGBMax > 0 && c.CapacityGBMin > c.CapacityGBMax {
-		return fmt.Errorf("critère capacity_gb_min\u202f: %d au-dessus de capacity_gb_max (%d)", c.CapacityGBMin, c.CapacityGBMax)
+		return fmt.Errorf("champ capacity_gb_min\u202f: %d au-dessus de capacity_gb_max (%d)", c.CapacityGBMin, c.CapacityGBMax)
 	}
 	if err := checkEnum("form_factor", c.FormFactor, formFactors); err != nil {
 		return err
@@ -400,7 +423,7 @@ func (c Criteria) Validate() error {
 	}
 	for _, cond := range c.Conditions {
 		if !slices.Contains(criteriaConditions, cond) {
-			return fmt.Errorf("critère conditions\u202f: %q hors de %v", cond, criteriaConditions)
+			return fmt.Errorf("champ conditions\u202f: %s hors de %v", quote(string(cond)), criteriaConditions)
 		}
 	}
 	if c.MaxPrice != nil {
@@ -409,7 +432,7 @@ func (c Criteria) Validate() error {
 		}
 	}
 	if c.ShipTo != "" && !countryRe.MatchString(c.ShipTo) {
-		return fmt.Errorf("critère ship_to\u202f: %q n'est pas un code pays ISO 3166 (FR, DE)", c.ShipTo)
+		return fmt.Errorf("champ ship_to\u202f: %s n'est pas un code pays ISO 3166 (FR, DE)", quote(c.ShipTo))
 	}
 	return nil
 }
@@ -419,7 +442,8 @@ func (c Criteria) Validate() error {
 // passent. Une liste noire laisserait passer un jour un caractère invisible qui trompe
 // l'affichage : largeur nulle, séparateur de ligne, usage privé, non-caractère.
 func checkText(field, v string, maxRunes int, required bool) error {
-	if required && v == "" {
+	// Un texte fait seulement d'espaces s'affiche comme un champ vide.
+	if required && strings.TrimSpace(v) == "" {
 		return fmt.Errorf("champ %s\u202f: vide", field)
 	}
 	if !utf8.ValidString(v) {
@@ -428,12 +452,35 @@ func checkText(field, v string, maxRunes int, required bool) error {
 	if n := utf8.RuneCountInString(v); n > maxRunes {
 		return fmt.Errorf("champ %s\u202f: %d caractères, %d au plus", field, n, maxRunes)
 	}
+	prev := rune(-1)
 	for _, r := range v {
-		if !unicode.IsGraphic(r) {
+		if !visible(r, prev) {
 			return fmt.Errorf("champ %s\u202f: caractère U+%04X refusé", field, r)
 		}
+		prev = r
 	}
 	return nil
+}
+
+// emojiSelector demande le rendu emoji du caractère qui le précède : sans lui, un cœur dans un
+// titre peut s'afficher en simple symbole texte.
+const emojiSelector = 0xFE0F
+
+// visible dit si r passe la liste blanche, prev étant le caractère qui le précède (-1 en tête,
+// qui n'est pas graphique).
+// Certains caractères graphiques restent invisibles : remplissages hangul, points ignorables par
+// défaut, sélecteurs de variante. Une suite de sélecteurs cacherait des données sous un titre
+// d'apparence anodine. Seul le sélecteur emoji passe, une fois, juste après un caractère visible
+// qui n'est ni une espace, ni une marque, ni lui-même un sélecteur.
+func visible(r, prev rune) bool {
+	if !unicode.IsGraphic(r) || unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) {
+		return false
+	}
+	if !unicode.Is(unicode.Variation_Selector, r) {
+		return true
+	}
+	// Un sélecteur est lui-même une marque (Mn) : la condition refuse aussi deux sélecteurs de suite.
+	return r == emojiSelector && unicode.IsGraphic(prev) && !unicode.Is(unicode.M, prev) && !unicode.Is(unicode.Zs, prev)
 }
 
 func checkURL(raw string) error {
@@ -444,8 +491,21 @@ func checkURL(raw string) error {
 		return err
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.Host == "" {
-		return fmt.Errorf("champ url\u202f: %q n'est pas une adresse https absolue", raw)
+	if err != nil || u.Scheme != "https" {
+		return fmt.Errorf("champ url\u202f: %s n'est pas une adresse https absolue", quote(raw))
+	}
+	// Des identifiants avant l'hôte font afficher un domaine et en ouvrir un autre
+	// (https://www.ebay.fr@evil.example), ou glissent un secret qui serait stocké puis affiché.
+	if u.User != nil {
+		return errors.New("champ url\u202f: identifiants avant l'hôte refusés")
+	}
+	if !hostRe.MatchString(u.Hostname()) {
+		return fmt.Errorf("champ url\u202f: hôte %s absent ou hors de A-Z, 0-9, tiret et point", quote(u.Hostname()))
+	}
+	if p := u.Port(); p != "" {
+		if n, err := strconv.Atoi(p); err != nil || n < 1 || n > 65535 {
+			return fmt.Errorf("champ url\u202f: port %s hors de 1 à 65535", quote(p))
+		}
 	}
 	return nil
 }
@@ -455,14 +515,36 @@ func checkMoney(field string, m Money, min int64) error {
 		return fmt.Errorf("champ %s.amount\u202f: %d hors de %d à %d centimes", field, m.Amount, min, MaxAmount)
 	}
 	if !currencyRe.MatchString(m.Currency) {
-		return fmt.Errorf("champ %s.currency\u202f: %q n'est pas un code ISO 4217 (EUR)", field, m.Currency)
+		return fmt.Errorf("champ %s.currency\u202f: %s n'est pas un code ISO 4217 (EUR)", field, quote(m.Currency))
 	}
 	return nil
 }
 
 func checkEnum(field, v string, allowed []string) error {
 	if v != "" && !slices.Contains(allowed, v) {
-		return fmt.Errorf("champ %s\u202f: %q hors de %v", field, v, allowed)
+		return fmt.Errorf("champ %s\u202f: %s hors de %v", field, quote(v), allowed)
 	}
 	return nil
+}
+
+// quote cite une valeur fautive dans une raison de refus, coupée à 64 caractères.
+func quote(v string) string {
+	if head, long := cut(v); long {
+		return strconv.Quote(head) + "…"
+	}
+	return strconv.Quote(v)
+}
+
+// cut renvoie les 64 premiers caractères de v et dit si v en avait plus. Une raison de refus
+// part dans le rapport de vérification : elle ne doit pas grossir avec la ligne reçue.
+func cut(v string) (string, bool) {
+	const limit = 64
+	n := 0
+	for i := range v {
+		if n == limit {
+			return v[:i], true
+		}
+		n++
+	}
+	return v, false
 }

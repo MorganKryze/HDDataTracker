@@ -32,10 +32,10 @@ Toutes les opérations sont obligatoires. `get` sert au suivi du prix d'une anno
 ```
 
 - `contract` : version du contrat parlée, de la forme `1.x`. Une autre majeure ou une version illisible fait refuser le connecteur.
-- `name` : minuscules, chiffres et tirets, 40 caractères au plus, sans tiret en tête.
-- `version`, `shop` : texte non vide.
+- `name` : minuscules, chiffres et tirets, 40 caractères au plus, sans tiret en tête ni deux tirets de suite.
+- `version`, `shop` : texte non vide, qui ne soit pas fait seulement d'espaces.
 - `criteria` : les clés de critères que le connecteur applique, parmi celles de la section suivante.
-- `env` : les variables d'environnement dont le connecteur a besoin. Noms en `A-Z`, `0-9` et `_`, une lettre en tête. `PATH`, `HOME`, `TMPDIR`, `LANG` et `LC_ALL` ne se déclarent pas : elles sont toujours transmises.
+- `env` : les variables d'environnement dont le connecteur a besoin. Noms en `A-Z`, `0-9` et `_`, une lettre en tête. Chaque nom commence par le préfixe du connecteur, son nom en majuscules où les tirets deviennent des tirets bas, suivi d'un tiret bas : `ebay` déclare `EBAY_CLIENT_ID`, `ma-boutique` déclare `MA_BOUTIQUE_API_KEY`. Une variable sans ce préfixe fait refuser le connecteur. `PATH`, `HOME`, `TMPDIR`, `LANG` et `LC_ALL` ne se déclarent pas : elles sont toujours transmises.
 - `limits` : entiers positifs ou nuls, facultatifs.
 
 `describe` tourne sans aucune variable déclarée : un connecteur doit pouvoir se présenter sans clé.
@@ -69,7 +69,7 @@ Une annonce est un objet JSON sur une seule ligne. Les champs inconnus sont igno
 | --- | --- | --- |
 | `id` | oui | identifiant de la boutique, 256 octets au plus (le caractère `\|` est admis) |
 | `title` | oui | 500 caractères au plus |
-| `url` | oui | adresse https absolue, 2 048 octets au plus |
+| `url` | oui | adresse https absolue, 2 048 octets au plus. Hôte en lettres ASCII, chiffres, tirets et points (un nom international s'écrit en punycode `xn--`), aucun identifiant avant l'hôte, port de 1 à 65 535 |
 | `price` | oui | `{"amount": <centimes, entier > 0>, "currency": "EUR"}` |
 | `shipping` | non | même forme, `0` = gratuite, `null` ou absent = inconnue vers le pays demandé |
 | `condition` | oui | `new`, `refurbished`, `used`, `unknown` |
@@ -81,6 +81,7 @@ Une annonce est un objet JSON sur une seule ligne. Les champs inconnus sont igno
 
 Précisions :
 
+- `id`, `title` et `seller.name`, quand le vendeur est donné, ne sont ni vides ni faits seulement d'espaces.
 - Les montants sont des entiers en centimes, jamais des nombres décimaux : `189.90` s'écrit `18990`. Un montant va de 1 (0 pour `shipping`) à 1 000 000 000 centimes. La devise est un code ISO 4217 en trois majuscules.
 - `capacity_gb` est un entier en Go, `form_factor` et `interface` prennent les valeurs des critères, `item_country` est un code pays ISO 3166 en deux majuscules, `ends_at` une date RFC 3339 (`2026-12-31T10:00:00Z`).
 
@@ -101,7 +102,10 @@ Une ligne est écartée si un de ses textes contient :
 - un caractère de contrôle (Cc), tabulation et saut de ligne compris ;
 - un format invisible (Cf) : contrôle de direction, largeur nulle, trait d'union conditionnel ;
 - un séparateur de ligne (Zl) ou de paragraphe (Zp) ;
-- un caractère d'usage privé (Co), un substitut (Cs) ou un non-caractère.
+- un caractère d'usage privé (Co), un substitut (Cs) ou un non-caractère ;
+- un caractère graphique mais invisible : remplissage hangul (U+3164), point ignorable par défaut (U+034F), sélecteur de variante (U+FE00 à U+FE0F, U+E0100 à U+E01EF).
+
+Seule exception : le sélecteur emoji U+FE0F passe, une fois, juste après un caractère visible qui n'est ni une espace, ni une marque, ni un sélecteur. Il garde l'emoji d'un titre. Une suite de sélecteurs, qui cacherait des données sous un titre d'apparence anodine, reste refusée.
 
 Une liste noire laisserait passer un jour un caractère invisible qui trompe l'affichage. Le prix de cette règle : un titre qui contient un caractère exotique légitime est écarté entier.
 
@@ -140,7 +144,9 @@ Le cœur lance le connecteur sans shell, avec un environnement minimal :
 - pour `search` et `get`, en plus, les variables déclarées dans `env` par `describe` ;
 - pour `describe`, aucune variable déclarée.
 
-Aucune autre variable ne passe. Le cœur n'écrit jamais la valeur d'une variable, seulement son nom.
+Aucune autre variable ne passe. Le cœur n'écrit jamais la valeur d'une variable, seulement son nom. L'installation d'un connecteur affiche les variables qu'il déclare.
+
+L'isolation des secrets s'arrête à l'utilisateur courant : un processus lancé par le même utilisateur peut lire l'environnement de son parent (`ps -E` sous macOS, `/proc/<pid>/environ` sous Linux). L'environnement minimal évite qu'un connecteur maladroit reçoive une clé qui ne lui est pas destinée, et rend visible ce que chacun reçoit. Il n'arrête pas un connecteur hostile.
 
 ## Règles de version
 
