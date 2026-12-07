@@ -86,6 +86,8 @@ func TestDecodeListingRejectsBrokenLines(t *testing.T) {
 		{"tableau", `[1,2]`},
 		{"id manquant", strings.Replace(minimalLine, `"id":"v1|123456789|0",`, ``, 1)},
 		{"id de 257 octets", strings.Replace(minimalLine, `v1|123456789|0`, strings.Repeat("x", 257), 1)},
+		// 129 caractères passent la borne en caractères : seule la borne en octets refuse cet id.
+		{"id de 129 caractères sur 258 octets", strings.Replace(minimalLine, `v1|123456789|0`, strings.Repeat("é", 129), 1)},
 		{"titre vide", withTitle(``)},
 		{"contrôle Cc", withTitle(`WD\u0007Red`)},
 		{"bidi Cf", withTitle(`WD\u202eRed`)},
