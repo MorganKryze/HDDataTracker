@@ -1,5 +1,5 @@
-// Package oserr dit en français pourquoi un appel au système a échoué. Le texte d'os et de
-// syscall est en anglais et recopie des chemins internes : il n'atteint jamais l'utilisateur.
+// Package oserr says in plain words why a system call failed. The text of os and syscall repeats
+// internal paths and operations: it never reaches the user.
 package oserr
 
 import (
@@ -9,42 +9,42 @@ import (
 	"syscall"
 )
 
-type frenchError struct {
+type plainError struct {
 	reason string
 	err    error
 }
 
-func (e *frenchError) Error() string { return e.reason }
+func (e *plainError) Error() string { return e.reason }
 
-// Unwrap garde la cause : errors.Is(err, fs.ErrNotExist) reste vrai après la traduction.
-func (e *frenchError) Unwrap() error { return e.err }
+// Unwrap keeps the cause: errors.Is(err, fs.ErrNotExist) stays true after the rewrite.
+func (e *plainError) Unwrap() error { return e.err }
 
-// French rend err avec une raison française, sans le chemin ni l'opération, que l'appelant nomme
-// déjà. nil reste nil.
-func French(err error) error {
+// Plain returns err with a plain reason, without the path or the operation, which the caller
+// already names. nil stays nil.
+func Plain(err error) error {
 	if err == nil {
 		return nil
 	}
-	return &frenchError{reason: reason(err), err: err}
+	return &plainError{reason: reason(err), err: err}
 }
 
 func reason(err error) string {
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return "fichier introuvable"
+		return "file not found"
 	case errors.Is(err, fs.ErrPermission):
-		return "accès refusé"
+		return "access denied"
 	case errors.Is(err, syscall.ENOEXEC):
-		return "format d'exécutable inconnu"
+		return "unknown executable format"
 	case errors.Is(err, syscall.EISDIR):
-		return "c'est un dossier"
+		return "it is a directory"
 	case errors.Is(err, syscall.ENOTDIR):
-		return "un élément du chemin n'est pas un dossier"
+		return "a path element is not a directory"
 	}
-	// Les autres cas sont rares : le numéro suffit à les retrouver (man 2 intro).
+	// The other cases are rare: the number is enough to look them up (man 2 intro).
 	var errno syscall.Errno
 	if errors.As(err, &errno) {
-		return fmt.Sprintf("erreur système %d", int(errno))
+		return fmt.Sprintf("system error %d", int(errno))
 	}
-	return "erreur système"
+	return "system error"
 }

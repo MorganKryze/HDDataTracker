@@ -1,6 +1,6 @@
-// Package runner lance un connecteur et ne rend que ce que le contrat accepte. Le connecteur est
-// un programme non fiable : il tourne sans shell, avec un délai, un environnement minimal et une
-// sortie bornée ; son groupe de processus entier est arrêté au délai.
+// Package runner starts a connector and returns only what the contract accepts. The connector is
+// an untrusted program: it runs without a shell, with a timeout, a minimal environment and a
+// bounded output; its whole process group is stopped at the timeout.
 package runner
 
 import (
@@ -24,43 +24,43 @@ import (
 )
 
 var (
-	ErrTimeout       = errors.New("délai dépassé, connecteur arrêté")
-	ErrOutputLimit   = errors.New("sortie trop longue, connecteur arrêté")
-	ErrProtocol      = errors.New("réponse hors contrat")
-	ErrBadInput      = errors.New("demande refusée par le connecteur")
-	ErrNotFound      = errors.New("annonce introuvable")
-	ErrRateLimited   = errors.New("limite de débit de la boutique atteinte")
-	ErrNotConfigured = errors.New("connecteur non configuré")
+	ErrTimeout       = errors.New("timed out, connector stopped")
+	ErrOutputLimit   = errors.New("output too long, connector stopped")
+	ErrProtocol      = errors.New("answer outside the contract")
+	ErrBadInput      = errors.New("request refused by the connector")
+	ErrNotFound      = errors.New("listing not found")
+	ErrRateLimited   = errors.New("shop rate limit reached")
+	ErrNotConfigured = errors.New("connector not configured")
 )
 
-// ExitError est la sortie d'un connecteur avec un code non nul.
+// ExitError is the exit of a connector with a non zero code.
 type ExitError struct {
 	Code   int
-	Stderr string // au plus Limits.MaxStderrBytes octets
+	Stderr string // at most Limits.MaxStderrBytes bytes
 }
 
 func (e *ExitError) Error() string {
 	var msg string
 	switch e.Code {
 	case contract.ExitError:
-		msg = "le connecteur est sorti avec le code 1 (erreur)"
+		msg = "the connector exited with code 1 (error)"
 	case contract.ExitBadInput, contract.ExitNotFound, contract.ExitRateLimited, contract.ExitNotConfigured:
-		msg = fmt.Sprintf("le connecteur est sorti avec le code %d (%v)", e.Code, e.Unwrap())
+		msg = fmt.Sprintf("the connector exited with code %d (%v)", e.Code, e.Unwrap())
 	default:
 		if e.Code < 0 {
-			msg = "le connecteur a été arrêté par un signal"
+			msg = "the connector was stopped by a signal"
 		} else {
-			msg = fmt.Sprintf("le connecteur est sorti avec le code %d, inconnu du contrat", e.Code)
+			msg = fmt.Sprintf("the connector exited with code %d, unknown to the contract", e.Code)
 		}
 	}
 	if e.Stderr != "" {
-		// %q échappe les caractères de contrôle : stderr vient d'un programme non fiable.
-		msg += fmt.Sprintf("\u202f: %q", e.Stderr)
+		// %q escapes control characters: stderr comes from an untrusted program.
+		msg += fmt.Sprintf(": %q", e.Stderr)
 	}
 	return msg
 }
 
-// Unwrap rend le sens du code quand le contrat lui en donne un.
+// Unwrap returns the meaning of the code when the contract gives it one.
 func (e *ExitError) Unwrap() error {
 	switch e.Code {
 	case contract.ExitBadInput:
@@ -75,39 +75,39 @@ func (e *ExitError) Unwrap() error {
 	return nil
 }
 
-// Limits bornent une exécution.
+// Limits bound one run.
 type Limits struct {
 	Timeout        time.Duration
 	MaxLineBytes   int
 	MaxOutputBytes int64
-	MaxListings    int // borne aussi le nombre de lignes écartées
+	MaxListings    int // also bounds the number of rejected lines
 	MaxStderrBytes int
 }
 
-// Bornes par opération. Elles ne font pas partie du contrat : les relever se fait ici, sans
-// toucher aux connecteurs.
+// Bounds per operation. They are not part of the contract: raising them happens here, without
+// touching the connectors.
 var (
 	DescribeLimits = Limits{Timeout: 10 * time.Second, MaxLineBytes: 64 << 10, MaxOutputBytes: 64 << 10, MaxListings: 1, MaxStderrBytes: 8 << 10}
 	SearchLimits   = Limits{Timeout: 60 * time.Second, MaxLineBytes: 64 << 10, MaxOutputBytes: 8 << 20, MaxListings: 1000, MaxStderrBytes: 8 << 10}
 	GetLimits      = Limits{Timeout: 20 * time.Second, MaxLineBytes: 64 << 10, MaxOutputBytes: 64 << 10, MaxListings: 1, MaxStderrBytes: 8 << 10}
 )
 
-// waitDelay est le temps laissé aux sorties du connecteur pour se fermer après son arrêt.
+// waitDelay is the time left to the connector's outputs to close after it stopped.
 const waitDelay = time.Second
 
-// Connector est un connecteur installé.
+// Connector is an installed connector.
 type Connector struct {
 	Path string
-	Env  []string // noms des variables déclarées dans describe, jamais leurs valeurs
+	Env  []string // names of the variables declared in describe, never their values
 }
 
-// Rejection est une ligne de stdout écartée, numérotée à partir de 1, lignes vides comprises.
+// Rejection is a rejected stdout line, numbered from 1, empty lines included.
 type Rejection struct {
 	Line   int
 	Reason string
 }
 
-// SearchResult est le résultat d'une recherche.
+// SearchResult is the result of a search.
 type SearchResult struct {
 	Listings  []contract.Listing
 	Rejected  []Rejection
@@ -115,7 +115,7 @@ type SearchResult struct {
 	Stderr    string
 }
 
-// Describe lance `describe` sans aucune variable déclarée : un connecteur se présente sans clé.
+// Describe runs `describe` without any declared variable: a connector introduces itself without a key.
 func Describe(ctx context.Context, path string, lim Limits) (contract.Description, error) {
 	var out []byte
 	_, err := run(ctx, Connector{Path: path}, "describe", nil, lim, func(_ int, line []byte, tooLong bool) bool {
@@ -130,30 +130,30 @@ func Describe(ctx context.Context, path string, lim Limits) (contract.Descriptio
 	}
 	d, err := contract.DecodeDescription(out)
 	if err != nil {
-		return contract.Description{}, fmt.Errorf("describe\u202f: %w\u202f: %w", ErrProtocol, err)
+		return contract.Description{}, fmt.Errorf("describe: %w: %w", ErrProtocol, err)
 	}
 	return d, nil
 }
 
-// Search lance une recherche. Les annonces lues sont rendues même avec une erreur : délai,
-// sortie trop longue ou code non nul ; l'erreur dit alors que le résultat est incomplet.
+// Search runs a search. The listings read are returned even with an error: timeout, output too
+// long or non zero code; the error then says the result is incomplete.
 func Search(ctx context.Context, c Connector, crit contract.Criteria, lim Limits) (SearchResult, error) {
 	if err := crit.Validate(); err != nil {
-		return SearchResult{}, fmt.Errorf("critères refusés\u202f: %w", err)
+		return SearchResult{}, fmt.Errorf("criteria refused: %w", err)
 	}
 	input, err := json.Marshal(crit)
 	if err != nil {
-		return SearchResult{}, fmt.Errorf("critères illisibles\u202f: %w", err)
+		return SearchResult{}, fmt.Errorf("unreadable criteria: %w", err)
 	}
 	return collect(ctx, c, "search", input, lim)
 }
 
-// Get lit une annonce par son id. Seul le code 3 rend ErrNotFound : une sortie vide, un autre id
-// ou une panne ne disent rien de l'annonce.
+// Get reads one listing by its id. Only code 3 returns ErrNotFound: an empty output, another id
+// or a failure say nothing about the listing.
 func Get(ctx context.Context, c Connector, id string, lim Limits) (contract.Listing, error) {
 	input, err := json.Marshal(contract.GetRequest{ID: id})
 	if err != nil {
-		return contract.Listing{}, fmt.Errorf("id illisible\u202f: %w", err)
+		return contract.Listing{}, fmt.Errorf("unreadable id: %w", err)
 	}
 	res, err := collect(ctx, c, "get", input, lim)
 	if err != nil {
@@ -161,23 +161,23 @@ func Get(ctx context.Context, c Connector, id string, lim Limits) (contract.List
 	}
 	if len(res.Rejected) > 0 {
 		r := res.Rejected[0]
-		return contract.Listing{}, fmt.Errorf("get\u202f: %w\u202f: ligne %d écartée, %s", ErrProtocol, r.Line, r.Reason)
+		return contract.Listing{}, fmt.Errorf("get: %w: line %d rejected, %s", ErrProtocol, r.Line, r.Reason)
 	}
 	if len(res.Listings) == 0 {
-		return contract.Listing{}, fmt.Errorf("get\u202f: %w\u202f: aucune annonce rendue", ErrProtocol)
+		return contract.Listing{}, fmt.Errorf("get: %w: no listing returned", ErrProtocol)
 	}
 	if l := res.Listings[0]; l.ID == id {
 		return l, nil
 	}
-	return contract.Listing{}, fmt.Errorf("get\u202f: %w\u202f: l'annonce rendue porte un autre id", ErrProtocol)
+	return contract.Listing{}, fmt.Errorf("get: %w: the listing returned has another id", ErrProtocol)
 }
 
-// collect lance op et valide chaque ligne de stdout comme une annonce.
+// collect runs op and validates each stdout line as a listing.
 func collect(ctx context.Context, c Connector, op string, input []byte, lim Limits) (SearchResult, error) {
 	var res SearchResult
 	seen := map[string]int{}
-	// Les lignes écartées ont la même borne que les annonces : sans elle, 8 Mio de lignes courtes
-	// donneraient des millions de Rejection. Au-delà, le connecteur est arrêté et le résultat tronqué.
+	// Rejected lines have the same bound as listings: without it, 8 MiB of short lines would give
+	// millions of Rejection. Beyond it, the connector is stopped and the result truncated.
 	reject := func(n int, reason string) bool {
 		if len(res.Rejected) == lim.MaxListings {
 			return false
@@ -187,14 +187,14 @@ func collect(ctx context.Context, c Connector, op string, input []byte, lim Limi
 	}
 	stderr, err := run(ctx, c, op, input, lim, func(n int, line []byte, tooLong bool) bool {
 		if tooLong {
-			return reject(n, fmt.Sprintf("ligne de plus de %d octets", lim.MaxLineBytes))
+			return reject(n, fmt.Sprintf("line of more than %d bytes", lim.MaxLineBytes))
 		}
 		l, err := contract.DecodeListing(line)
 		if err != nil {
 			return reject(n, err.Error())
 		}
 		if first, ok := seen[l.ID]; ok {
-			return reject(n, fmt.Sprintf("id déjà reçu à la ligne %d", first))
+			return reject(n, fmt.Sprintf("id already received on line %d", first))
 		}
 		if len(res.Listings) == lim.MaxListings {
 			return false
@@ -208,9 +208,9 @@ func collect(ctx context.Context, c Connector, op string, input []byte, lim Limi
 	return res, err
 }
 
-// run lance `path op` et passe chaque ligne non vide de stdout à onLine, qui rend false pour
-// arrêter le connecteur. Il rend l'extrait de stderr et ErrTimeout, ErrOutputLimit, une
-// *ExitError ou l'erreur du contexte parent.
+// run starts `path op` and passes each non empty stdout line to onLine, which returns false to
+// stop the connector. It returns the stderr excerpt and ErrTimeout, ErrOutputLimit, an
+// *ExitError or the parent context's error.
 func run(ctx context.Context, c Connector, op string, input []byte, lim Limits, onLine func(n int, line []byte, tooLong bool) bool) (string, error) {
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
@@ -224,8 +224,8 @@ func run(ctx context.Context, c Connector, op string, input []byte, lim Limits, 
 	}
 	stderr := &capped{max: lim.MaxStderrBytes}
 	cmd.Stderr = stderr
-	// Un groupe à lui : au délai, les processus que le connecteur a lancés meurent avec lui, sinon
-	// un petit-fils qui garde stdout ouvert survivrait et ferait attendre la lecture.
+	// A group of its own: at the timeout, the processes the connector started die with it, otherwise
+	// a grandchild that holds stdout open would survive and keep the read waiting.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
 		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
@@ -237,14 +237,14 @@ func run(ctx context.Context, c Connector, op string, input []byte, lim Limits, 
 	cmd.WaitDelay = waitDelay
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return "", fmt.Errorf("%s\u202f: %w", op, oserr.French(err))
+		return "", fmt.Errorf("%s: %w", op, oserr.Plain(err))
 	}
 	if err := cmd.Start(); err != nil {
-		return "", fmt.Errorf("%s\u202f: lancement impossible\u202f: %w%s", op, oserr.French(err), launchHint(err))
+		return "", fmt.Errorf("%s: cannot start: %w%s", op, oserr.Plain(err), launchHint(err))
 	}
-	// Un processus sorti du groupe échappe à l'arrêt et peut garder stdout ouvert. WaitDelay ne
-	// ferme stdout que si stderr est encore lu : stdout est donc fermé ici, waitDelay après
-	// l'arrêt, pour que la lecture et la vidange finissent dans tous les cas.
+	// A process that left the group escapes the stop and may hold stdout open. WaitDelay closes
+	// stdout only if stderr is still being read: stdout is therefore closed here, waitDelay after
+	// the stop, so that the read and the drain end in every case.
 	finished := make(chan struct{})
 	defer close(finished)
 	defer context.AfterFunc(ctx, func() {
@@ -259,50 +259,50 @@ func run(ctx context.Context, c Connector, op string, input []byte, lim Limits, 
 
 	limited, readErr := readLines(stdout, lim, onLine)
 	if limited || readErr != nil {
-		stop(readErr) // tue le groupe par cmd.Cancel ; la cause dit qui a arrêté le connecteur
-		// Vider stdout jusqu'à la mort du groupe, pour que Wait ne ferme pas un tube encore lu.
+		stop(readErr) // kills the group through cmd.Cancel; the cause says who stopped the connector
+		// Drain stdout until the group dies, so that Wait does not close a pipe still being read.
 		_, _ = io.Copy(io.Discard, stdout)
 	}
 	waitErr := cmd.Wait()
 	out := stderr.String()
 
-	// La première cause d'arrêt l'emporte : au délai, la lecture peut finir sur un tube fermé par
-	// WaitDelay, et c'est le délai qu'il faut signaler.
+	// The first cause of the stop wins: at the timeout, the read may end on a pipe closed by
+	// WaitDelay, and the timeout is what must be reported.
 	switch cause := context.Cause(ctx); {
 	case limited:
-		return out, fmt.Errorf("%s\u202f: %w", op, ErrOutputLimit)
+		return out, fmt.Errorf("%s: %w", op, ErrOutputLimit)
 	case readErr == nil && waitErr == nil:
 		return out, nil
 	case errors.Is(cause, ErrTimeout):
-		return out, fmt.Errorf("%s\u202f: %w après %s", op, ErrTimeout, lim.Timeout)
+		return out, fmt.Errorf("%s: %w after %s", op, ErrTimeout, lim.Timeout)
 	case cause != nil && cause != readErr:
-		return out, cause // l'appelant a annulé
+		return out, cause // the caller cancelled
 	case readErr != nil:
-		return out, fmt.Errorf("%s\u202f: lecture de stdout\u202f: %w", op, oserr.French(readErr))
+		return out, fmt.Errorf("%s: reading stdout: %w", op, oserr.Plain(readErr))
 	}
 	var ee *exec.ExitError
 	if errors.As(waitErr, &ee) {
 		return out, &ExitError{Code: ee.ExitCode(), Stderr: out}
 	}
 	if errors.Is(waitErr, exec.ErrWaitDelay) {
-		return out, fmt.Errorf("%s\u202f: stderr encore ouvert après la sortie du connecteur, par un processus qu'il a lancé", op)
+		return out, fmt.Errorf("%s: stderr still open after the connector exited, held by a process it started", op)
 	}
-	return out, fmt.Errorf("%s\u202f: %w", op, oserr.French(waitErr))
+	return out, fmt.Errorf("%s: %w", op, oserr.Plain(waitErr))
 }
 
-// launchHint dit à l'auteur du connecteur quoi corriger quand le système refuse de le lancer.
+// launchHint tells the connector author what to fix when the system refuses to start it.
 func launchHint(err error) string {
 	switch {
 	case errors.Is(err, fs.ErrPermission):
-		return ", le connecteur doit être exécutable (chmod +x)"
+		return ", the connector must be executable (chmod +x)"
 	case errors.Is(err, syscall.ENOEXEC):
-		return ", un script commence par une ligne #!"
+		return ", a script starts with a #! line"
 	}
 	return ""
 }
 
-// readLines lit stdout ligne à ligne dans les bornes de lim. Une ligne trop longue est lue
-// jusqu'à son saut de ligne sans être gardée. limited dit qu'une borne a arrêté la lecture.
+// readLines reads stdout line by line within the bounds of lim. An oversized line is read up to
+// its newline without being kept. limited says that a bound stopped the read.
 func readLines(r io.Reader, lim Limits, onLine func(n int, line []byte, tooLong bool) bool) (limited bool, err error) {
 	lr := &io.LimitedReader{R: r, N: lim.MaxOutputBytes + 1}
 	br := bufio.NewReaderSize(lr, lim.MaxLineBytes+1)
@@ -314,7 +314,7 @@ func readLines(r io.Reader, lim Limits, onLine func(n int, line []byte, tooLong 
 			_, err = br.ReadSlice('\n')
 		}
 		if err == io.EOF && lr.N == 0 {
-			return true, nil // le dernier morceau dépasse la sortie permise
+			return true, nil // the last piece exceeds the allowed output
 		}
 		if err != nil && err != io.EOF {
 			return false, err
@@ -330,8 +330,8 @@ func readLines(r io.Reader, lim Limits, onLine func(n int, line []byte, tooLong 
 	}
 }
 
-// environ construit l'environnement du connecteur : les variables réservées et celles qu'il a
-// déclarées, si elles existent. Jamais nil : un Env nil hériterait de tout l'environnement.
+// environ builds the connector's environment: the reserved variables and the ones it declared, if
+// they exist. Never nil: a nil Env would inherit the whole environment.
 func environ(declared []string) []string {
 	env := []string{}
 	for _, name := range slices.Concat(contract.ReservedEnv, declared) {
@@ -342,8 +342,8 @@ func environ(declared []string) []string {
 	return env
 }
 
-// capped garde les premiers octets de stderr et jette le reste. Il accepte toujours tout : un
-// refus arrêterait la copie et bloquerait le connecteur sur un tube plein.
+// capped keeps the first bytes of stderr and drops the rest. It always accepts everything: a
+// refusal would stop the copy and block the connector on a full pipe.
 type capped struct {
 	buf []byte
 	max int

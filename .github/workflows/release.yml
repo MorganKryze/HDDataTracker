@@ -1,0 +1,95 @@
+name: release
+
+# A vX.Y.Z tag publishes the GitHub Release: notes taken from the CHANGELOG, binaries, SHA256SUMS and
+# provenance attestation. Steps to follow: docs/releasing.md.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+# One release at a time, never cancelled midway: a release cut in half would leave published files
+# with nothing to announce them.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # signs the provenance attestation, without a key
+      attestations: write # stores the attestation in the repository
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # Read before any build: no section in the CHANGELOG, no release. The tool also refuses a tag
+      # that is not of the form vX.Y.Z.
+      - name: notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          go run ./scripts/release-notes "${TAG#v}" > notes.md
+          test -s notes.md
+      # The same gate as the CI: a tag on a red commit publishes nothing.
+      - run: make lint
+      - run: go test ./...
+      - run: make vuln
+      - run: make check-templates
+      - name: dist
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          make dist VERSION="${TAG#v}"
+          ./dist/hddatatracker-linux-amd64 version | grep -q "^hddatatracker ${TAG#v} "
+      # Says which workflow, at which commit, produced these exact bytes. Before publishing: a binary
+      # published without attestation would pass for tampered. SHA256SUMS is a subject too, since it
+      # is trusted the same way.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/hddatatracker-*
+            dist/SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            dist/
+            notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  # The GitHub Release, once the binaries are built and attested. A separate job: the token that
+  # can write to the repository never sits next to the build.
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # creates the tag's release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          prerelease=()
+          case "$TAG" in *-*) prerelease=(--prerelease) ;; esac
+          gh release create "$TAG" --verify-tag --title "HDDataTracker ${TAG#v}" \
+            --notes-file release/notes.md "${prerelease[@]}" \
+            release/dist/hddatatracker-* release/dist/SHA256SUMS
