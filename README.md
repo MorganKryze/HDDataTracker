@@ -18,7 +18,7 @@ HDDataTracker brings these listings to one shape, to compare them by price per T
 Each shop goes through a connector: a standalone program, written in any language, that HDDataTracker runs and whose every listing it validates. Adding a shop does not touch the core.
 
 > [!NOTE]
-> The project is starting. On `main` today: the connector contract, its check and two templates. Search, comparison and tracking are in progress (see the [roadmap](#roadmap)).
+> The project is starting. On `main` today: the connector contract, its check, two templates and the eBay connector. Search, comparison and tracking are in progress (see the [roadmap](#roadmap)).
 
 ## What works today
 
@@ -27,7 +27,8 @@ Each shop goes through a connector: a standalone program, written in any languag
 - **A bounded runner**: timeout per operation, capped output, minimal environment, the connector and all its processes stopped.
 - **`hddatatracker connector check`**, which says whether a connector follows the contract, and why not.
 - **Two conforming connector templates**, [in Go](connectors/template-go/README.md) and [in Python](connectors/template-python/README.md), without network or key.
-- **The hub**, [`hub/index.json`](hub/index.json): the list of published connectors, empty for now.
+- **The [eBay France connector](connectors/ebay/README.md)**, on the official Browse API, with a demo against a local fake eBay that needs no key (`make ebay-demo`).
+- **The hub**, [`hub/index.json`](hub/index.json): the list of published connectors, with the eBay connector as its first entry.
 
 ## Install
 
@@ -80,6 +81,26 @@ Verdict: conforms to contract 1.0
 
 The check runs each operation of the contract in order and stops at the first failed step, with its reason. `--criteria <file>` replaces the default search criteria; `make check-templates` checks both templates at once.
 
+## eBay connector
+
+The repository ships an eBay France connector, built by `make build` into `bin/ebay`. It reads listings through the official Browse API and needs an eBay key, read from `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET`. [Its README](connectors/ebay/README.md) covers how to create the key, the criteria it applies and its exit codes.
+
+### Try without a key
+
+```sh
+make ebay-demo
+```
+
+The target builds a demo version of the connector into `bin/ebay-demo` and checks it against a local fake eBay, which listens on 127.0.0.1 only and serves twenty NAS drive listings. The check must end with `Verdict: conforms to contract 1.0`. The demo build never reads `EBAY_CLIENT_ID` or `EBAY_CLIENT_SECRET`, so a real key in the shell never reaches the fake eBay. This mode proves nothing about the real API.
+
+### Real proof
+
+```sh
+make test-real
+```
+
+With the key in the environment, the proof searches eBay for real, checks each listing against the contract, reads one by its id, then runs `connector check`. It runs by hand, never in CI. Without a key, it stops before any call and shows only the length of each variable, never its value.
+
 ## How connectors work
 
 HDDataTracker starts the connector without a shell, with the operation as its first argument:
@@ -118,7 +139,6 @@ Nothing below is on `main` yet.
 
 | Feature | State |
 | --- | --- |
-| eBay connector (Browse API, eBay France) | in progress |
 | Search: local listing index, filters, price per TB shipping included | in progress |
 | Local web interface and REST API on 127.0.0.1 | planned |
 | NAS configuration comparison, by price per usable TB | planned |

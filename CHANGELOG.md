@@ -23,6 +23,7 @@ Connector contract: 1.0.
 - Two conforming connector templates, without network or key: in Go, and in Python 3.11 or later with the standard library only.
 - The hub index, `hub/index.json`, in format 1: the list of known connectors, read as data.
 - The command line in English, in its own words: help, options, errors and unknown commands. Messages are not part of the contract: rewording them leaves the contract at 1.0.
+- The eBay connector, in [connectors/ebay](https://github.com/MorganKryze/HDDataTracker/blob/main/connectors/ebay/README.md): searches eBay France through the official Browse API and reads a listing by id. `make build` builds it as `bin/ebay`, and it is the first entry of the hub. `make ebay-demo` runs it end to end against a local fake eBay, without a key. `make test-real` checks it against the real API, by hand only, never in CI.
 - CI (Go and Python), CodeQL and Dependabot; `make check-templates` checks both templates with the command line.
 - Version releases: `make dist` builds the binaries for darwin and linux, on amd64 and arm64, with their `SHA256SUMS`; `make release-check` checks a version before its tag; a `vX.Y.Z` tag publishes the GitHub Release with its binaries, their sums and a provenance attestation. [docs/releasing.md](https://github.com/MorganKryze/HDDataTracker/blob/main/docs/releasing.md) describes the steps.
 

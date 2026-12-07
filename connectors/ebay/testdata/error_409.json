@@ -1,0 +1,10 @@
+{
+  "errors": [
+    {
+      "errorId": 11006,
+      "domain": "API_BROWSE",
+      "category": "REQUEST",
+      "message": "The legacy Id is invalid. Use the get_items_by_item_group call to retrieve items in the item group."
+    }
+  ]
+}

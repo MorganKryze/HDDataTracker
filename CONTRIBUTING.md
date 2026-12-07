@@ -1,14 +1,14 @@
 # Contributing
 
 Thanks for coming by. HDDataTracker is a small project: an issue before a large pull request saves wasted work.
-For a new shop, the connector lives in its own repository; this repository only receives its entry in the hub (see [Writing a connector](docs/connectors.md)).
+For a new shop, the connector usually lives in its own repository, and this repository receives its entry in the hub; the eBay connector, the first one, lives here (see [Writing a connector](docs/connectors.md)).
 
 ## Build and test
 
 You need Go 1.27, `make` and `python3` 3.11 or later.
 
 ```sh
-make build            # bin/hddatatracker
+make build            # bin/hddatatracker and bin/ebay
 make lint             # go vet and gofmt
 make test             # Go tests, then the Python template tests
 make check-templates  # both templates against the contract

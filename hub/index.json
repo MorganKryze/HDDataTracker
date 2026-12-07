@@ -1,1 +1,12 @@
-{"version": 1, "connectors": []}
+{
+  "version": 1,
+  "connectors": [
+    {
+      "name": "ebay",
+      "repo": "https://github.com/MorganKryze/HDDataTracker",
+      "contract": "1.0",
+      "shop": "eBay France",
+      "description": "eBay France listings through the official Browse API"
+    }
+  ]
+}
