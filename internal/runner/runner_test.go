@@ -234,6 +234,7 @@ func TestTimeoutWithGrandchildOutsideGroup(t *testing.T) {
 	}
 	cases := map[string]string{
 		"garde stdout et stderr": "",
+		"garde seulement stdout": " 2>/dev/null",
 	}
 	for name, redirect := range cases {
 		t.Run(name, func(t *testing.T) {

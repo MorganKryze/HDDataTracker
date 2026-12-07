@@ -90,6 +90,9 @@ var (
 	GetLimits      = Limits{Timeout: 20 * time.Second, MaxLineBytes: 64 << 10, MaxOutputBytes: 64 << 10, MaxListings: 1, MaxStderrBytes: 8 << 10}
 )
 
+// waitDelay est le temps laissé aux sorties du connecteur pour se fermer après son arrêt.
+const waitDelay = time.Second
+
 // Connector est un connecteur installé.
 type Connector struct {
 	Path string
@@ -224,7 +227,7 @@ func run(ctx context.Context, c Connector, op string, input []byte, lim Limits, 
 		}
 		return err
 	}
-	cmd.WaitDelay = time.Second
+	cmd.WaitDelay = waitDelay
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return "", fmt.Errorf("%s\u202f: %w", op, err)
@@ -232,6 +235,20 @@ func run(ctx context.Context, c Connector, op string, input []byte, lim Limits, 
 	if err := cmd.Start(); err != nil {
 		return "", fmt.Errorf("%s\u202f: lancement impossible\u202f: %w", op, err)
 	}
+	// Un processus sorti du groupe échappe à l'arrêt et peut garder stdout ouvert. WaitDelay ne
+	// ferme stdout que si stderr est encore lu : stdout est donc fermé ici, waitDelay après
+	// l'arrêt, pour que la lecture et la vidange finissent dans tous les cas.
+	finished := make(chan struct{})
+	defer close(finished)
+	defer context.AfterFunc(ctx, func() {
+		timer := time.NewTimer(waitDelay)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+			_ = stdout.Close()
+		case <-finished:
+		}
+	})()
 
 	limited, readErr := readLines(stdout, lim, onLine)
 	if limited || readErr != nil {
