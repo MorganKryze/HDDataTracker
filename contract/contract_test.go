@@ -188,12 +188,12 @@ func TestListingValidateRejectsInvalidUTF8(t *testing.T) {
 }
 
 func TestDecodeDescription(t *testing.T) {
-	valid := `{"contract":"1.0","name":"template-go","version":"0.1.0","shop":"Boutique exemple","criteria":["query","limit"],"env":[{"name":"SHOP_API_KEY","required":true}],"limits":{"requests_per_day":5000,"max_results":1000},"future_field":true}`
+	valid := `{"contract":"1.0","name":"template-go","version":"0.1.0","shop":"Boutique exemple","criteria":["query","limit"],"env":[{"name":"TEMPLATE_GO_API_KEY","required":true}],"limits":{"requests_per_day":5000,"max_results":1000},"future_field":true}`
 	d, err := DecodeDescription([]byte(valid))
 	if err != nil {
 		t.Fatalf("description valide refusée : %v", err)
 	}
-	if d.Name != "template-go" || len(d.Env) != 1 || d.Env[0].Name != "SHOP_API_KEY" || d.Limits.RequestsPerDay != 5000 {
+	if d.Name != "template-go" || len(d.Env) != 1 || d.Env[0].Name != "TEMPLATE_GO_API_KEY" || d.Limits.RequestsPerDay != 5000 {
 		t.Fatalf("description mal lue : %+v", d)
 	}
 	if !d.RequiresKey() {
@@ -213,8 +213,13 @@ func TestDecodeDescription(t *testing.T) {
 		{"version illisible", strings.Replace(valid, `"1.0"`, `"un"`, 1), "contract"},
 		{"nom avec majuscules", strings.Replace(valid, `template-go`, `Template-Go`, 1), "name"},
 		{"critère inconnu", strings.Replace(valid, `"limit"]`, `"colour"]`, 1), "criteria"},
-		{"variable shop-key", strings.Replace(valid, `SHOP_API_KEY`, `shop-key`, 1), "env"},
-		{"variable réservée PATH", strings.Replace(valid, `SHOP_API_KEY`, `PATH`, 1), "env"},
+		{"variable shop-key", strings.Replace(valid, `TEMPLATE_GO_API_KEY`, `shop-key`, 1), "env"},
+		{"variable réservée PATH", strings.Replace(valid, `TEMPLATE_GO_API_KEY`, `PATH`, 1), "env"},
+		// Le préfixe LC_ du connecteur lc couvre LC_ALL : seule la liste réservée la refuse.
+		{"variable réservée sous le préfixe", strings.Replace(strings.Replace(valid, `template-go`, `lc`, 1), `TEMPLATE_GO_API_KEY`, `LC_ALL`, 1), "env"},
+		{"variable d'un autre connecteur", strings.Replace(valid, `TEMPLATE_GO_API_KEY`, `EBAY_CLIENT_SECRET`, 1), "env"},
+		{"variable sans le tiret bas du préfixe", strings.Replace(valid, `TEMPLATE_GO_API_KEY`, `TEMPLATE_GOAPI_KEY`, 1), "env"},
+		{"variable au préfixe de nom sans tiret", strings.Replace(valid, `TEMPLATE_GO_API_KEY`, `TEMPLATEGO_API_KEY`, 1), "env"},
 		{"limite négative", strings.Replace(valid, `5000`, `-1`, 1), "limits"},
 	}
 	for _, c := range cases {
@@ -230,6 +235,32 @@ func TestDecodeDescription(t *testing.T) {
 	}
 }
 
+// Une variable déclarée commence par le nom du connecteur en majuscules, tirets changés en
+// tirets bas : un connecteur au nom sans rapport ne réclame pas la clé d'un autre.
+func TestDescriptionEnvPrefix(t *testing.T) {
+	describe := func(name, env string) Description {
+		return Description{Contract: "1.0", Name: name, Version: "1", Shop: "Boutique", Env: []EnvVar{{Name: env}}}
+	}
+	for _, d := range []Description{
+		describe("ebay", "EBAY_CLIENT_ID"),
+		describe("ma-boutique", "MA_BOUTIQUE_API_KEY"),
+		describe("shop2", "SHOP2_TOKEN"),
+	} {
+		if err := d.Validate(); err != nil {
+			t.Errorf("%s refusée pour %s : %v", d.Env[0].Name, d.Name, err)
+		}
+	}
+	for _, d := range []Description{
+		describe("ma-boutique", "EBAY_CLIENT_SECRET"),
+		describe("ma-boutique", "AWS_SECRET_ACCESS_KEY"),
+		describe("ma-boutique", "MA_API_KEY"),
+		describe("ebay", "EBAYX_KEY"),
+	} {
+		if err := d.Validate(); err == nil {
+			t.Errorf("%s acceptée pour %s", d.Env[0].Name, d.Name)
+		}
+	}
+}
 func TestCompatibleVersion(t *testing.T) {
 	for _, v := range []string{"1.0", "1.3"} {
 		if err := CompatibleVersion(v); err != nil {
@@ -255,7 +286,7 @@ func TestValidName(t *testing.T) {
 			t.Errorf("%q refusé", n)
 		}
 	}
-	for _, n := range []string{"", "-shop", "Shop", "shop_go", "shop go", strings.Repeat("a", 41)} {
+	for _, n := range []string{"", "-shop", "Shop", "shop_go", "shop go", "shop--go", strings.Repeat("a", 41)} {
 		if ValidName(n) {
 			t.Errorf("%q accepté à tort", n)
 		}

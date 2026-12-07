@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"unicode"
 	"unicode/utf16"
@@ -166,9 +167,19 @@ var (
 )
 
 // ValidName dit si un nom de connecteur respecte le format du contrat : minuscules, chiffres et
-// tirets, 40 caractères au plus, sans tiret en tête.
+// tirets, 40 caractères au plus, sans tiret en tête ni deux tirets de suite. Ce dernier interdit
+// garde lisible le préfixe des variables (envPrefix), où un tiret devient un tiret bas.
 func ValidName(name string) bool {
-	return nameRe.MatchString(name)
+	return nameRe.MatchString(name) && !strings.Contains(name, "--")
+}
+
+// envPrefix est le préfixe des variables qu'un connecteur peut déclarer : son nom en majuscules,
+// tirets changés en tirets bas, suivi d'un tiret bas (ma-boutique donne MA_BOUTIQUE_). Un
+// connecteur au nom sans rapport ne peut plus réclamer EBAY_CLIENT_SECRET. Un nom qui prolonge
+// celui d'un autre le peut encore (ebay-client couvre EBAY_CLIENT_) : l'installation affiche donc
+// les variables déclarées.
+func envPrefix(name string) string {
+	return strings.ToUpper(strings.ReplaceAll(name, "-", "_")) + "_"
 }
 
 // CompatibleVersion accepte une version du contrat 1.x et refuse toute autre, en nommant la
@@ -352,6 +363,9 @@ func (d Description) Validate() error {
 	for _, e := range d.Env {
 		if !envRe.MatchString(e.Name) {
 			return fmt.Errorf("champ env\u202f: nom %q invalide (A-Z, 0-9 et _, une lettre en tête)", e.Name)
+		}
+		if p := envPrefix(d.Name); !strings.HasPrefix(e.Name, p) {
+			return fmt.Errorf("champ env\u202f: %q ne commence pas par %s, le préfixe du connecteur %s", e.Name, p, d.Name)
 		}
 		if slices.Contains(ReservedEnv, e.Name) {
 			return fmt.Errorf("champ env\u202f: %s est toujours transmise, elle ne se déclare pas", e.Name)

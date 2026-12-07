@@ -32,10 +32,10 @@ Toutes les opérations sont obligatoires. `get` sert au suivi du prix d'une anno
 ```
 
 - `contract` : version du contrat parlée, de la forme `1.x`. Une autre majeure ou une version illisible fait refuser le connecteur.
-- `name` : minuscules, chiffres et tirets, 40 caractères au plus, sans tiret en tête.
+- `name` : minuscules, chiffres et tirets, 40 caractères au plus, sans tiret en tête ni deux tirets de suite.
 - `version`, `shop` : texte non vide.
 - `criteria` : les clés de critères que le connecteur applique, parmi celles de la section suivante.
-- `env` : les variables d'environnement dont le connecteur a besoin. Noms en `A-Z`, `0-9` et `_`, une lettre en tête. `PATH`, `HOME`, `TMPDIR`, `LANG` et `LC_ALL` ne se déclarent pas : elles sont toujours transmises.
+- `env` : les variables d'environnement dont le connecteur a besoin. Noms en `A-Z`, `0-9` et `_`, une lettre en tête. Chaque nom commence par le préfixe du connecteur, son nom en majuscules où les tirets deviennent des tirets bas, suivi d'un tiret bas : `ebay` déclare `EBAY_CLIENT_ID`, `ma-boutique` déclare `MA_BOUTIQUE_API_KEY`. Une variable sans ce préfixe fait refuser le connecteur. `PATH`, `HOME`, `TMPDIR`, `LANG` et `LC_ALL` ne se déclarent pas : elles sont toujours transmises.
 - `limits` : entiers positifs ou nuls, facultatifs.
 
 `describe` tourne sans aucune variable déclarée : un connecteur doit pouvoir se présenter sans clé.
@@ -143,7 +143,9 @@ Le cœur lance le connecteur sans shell, avec un environnement minimal :
 - pour `search` et `get`, en plus, les variables déclarées dans `env` par `describe` ;
 - pour `describe`, aucune variable déclarée.
 
-Aucune autre variable ne passe. Le cœur n'écrit jamais la valeur d'une variable, seulement son nom.
+Aucune autre variable ne passe. Le cœur n'écrit jamais la valeur d'une variable, seulement son nom. L'installation d'un connecteur affiche les variables qu'il déclare.
+
+L'isolation des secrets s'arrête à l'utilisateur courant : un processus lancé par le même utilisateur peut lire l'environnement de son parent (`ps -E` sous macOS, `/proc/<pid>/environ` sous Linux). L'environnement minimal évite qu'un connecteur maladroit reçoive une clé qui ne lui est pas destinée, et rend visible ce que chacun reçoit. Il n'arrête pas un connecteur hostile.
 
 ## Règles de version
 
