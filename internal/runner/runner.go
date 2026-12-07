@@ -235,25 +235,26 @@ func run(ctx context.Context, c Connector, op string, input []byte, lim Limits, 
 
 	limited, readErr := readLines(stdout, lim, onLine)
 	if limited || readErr != nil {
-		stop(nil) // tue le groupe par cmd.Cancel
+		stop(readErr) // tue le groupe par cmd.Cancel ; la cause dit qui a arrêté le connecteur
 		// Vider stdout jusqu'à la mort du groupe, pour que Wait ne ferme pas un tube encore lu.
 		_, _ = io.Copy(io.Discard, stdout)
 	}
 	waitErr := cmd.Wait()
 	out := stderr.String()
 
-	switch {
-	case readErr != nil:
-		return out, fmt.Errorf("%s\u202f: lecture de stdout\u202f: %w", op, readErr)
+	// La première cause d'arrêt l'emporte : au délai, la lecture peut finir sur un tube fermé par
+	// WaitDelay, et c'est le délai qu'il faut signaler.
+	switch cause := context.Cause(ctx); {
 	case limited:
 		return out, fmt.Errorf("%s\u202f: %w", op, ErrOutputLimit)
-	case waitErr == nil:
+	case readErr == nil && waitErr == nil:
 		return out, nil
-	case ctx.Err() != nil:
-		if cause := context.Cause(ctx); !errors.Is(cause, ErrTimeout) {
-			return out, cause
-		}
+	case errors.Is(cause, ErrTimeout):
 		return out, fmt.Errorf("%s\u202f: %w après %s", op, ErrTimeout, lim.Timeout)
+	case cause != nil && cause != readErr:
+		return out, cause // l'appelant a annulé
+	case readErr != nil:
+		return out, fmt.Errorf("%s\u202f: lecture de stdout\u202f: %w", op, readErr)
 	}
 	var ee *exec.ExitError
 	if errors.As(waitErr, &ee) {

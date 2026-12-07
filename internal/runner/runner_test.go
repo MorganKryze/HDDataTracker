@@ -21,6 +21,20 @@ const (
 	descV1 = `{"contract":"1.0","name":"fake","version":"0.1.0","shop":"Boutique de test","criteria":["query"],"env":[{"name":"FAKE_KEY","required":true}],"limits":{}}`
 )
 
+// TestMain sert aussi de processus d'aide. Lancé avec leave-group, le binaire de test quitte le
+// groupe de processus du connecteur, comme un petit-fils hostile, écrit son pid et attend 30 s en
+// gardant les sorties qu'il a héritées.
+func TestMain(m *testing.M) {
+	if len(os.Args) == 3 && os.Args[1] == "leave-group" {
+		if syscall.Setpgid(0, 0) != nil || os.WriteFile(os.Args[2], []byte(strconv.Itoa(os.Getpid())), 0o644) != nil {
+			os.Exit(1)
+		}
+		time.Sleep(30 * time.Second)
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
 // fake écrit un faux connecteur shell dans un dossier temporaire. Le script voit L1 et L2, deux
 // annonces valides, et DIR, son propre dossier, pour y déposer ce que le test relit.
 func fake(t *testing.T, body string) Connector {
@@ -208,6 +222,52 @@ func TestSearchTimeoutKillsProcessGroup(t *testing.T) {
 			t.Fatalf("le petit-fils %d survit au délai", pid)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// Un petit-fils sorti du groupe échappe à l'arrêt ; il ne doit ni bloquer la recherche ni changer
+// l'erreur rendue.
+func TestTimeoutWithGrandchildOutsideGroup(t *testing.T) {
+	bin, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]string{
+		"garde stdout et stderr": "",
+	}
+	for name, redirect := range cases {
+		t.Run(name, func(t *testing.T) {
+			c := fake(t, `echo "$L1"; '`+bin+`' leave-group "$DIR/pid"`+redirect+` & wait`)
+			t.Cleanup(func() {
+				if b, err := os.ReadFile(filepath.Join(filepath.Dir(c.Path), "pid")); err == nil {
+					if pid, err := strconv.Atoi(string(b)); err == nil {
+						_ = syscall.Kill(pid, syscall.SIGKILL)
+					}
+				}
+			})
+			lim := testLimits()
+			lim.Timeout = 1500 * time.Millisecond
+			type result struct {
+				res SearchResult
+				err error
+			}
+			done := make(chan result, 1)
+			go func() {
+				res, err := Search(context.Background(), c, contract.Criteria{}, lim)
+				done <- result{res, err}
+			}()
+			select {
+			case r := <-done:
+				if !errors.Is(r.err, ErrTimeout) {
+					t.Fatalf("erreur attendue ErrTimeout, reçue %v", r.err)
+				}
+				if len(r.res.Listings) != 1 || r.res.Listings[0].ID != "a-1" {
+					t.Fatalf("annonce lue avant le délai perdue : %+v", r.res.Listings)
+				}
+			case <-time.After(6 * time.Second):
+				t.Fatal("recherche toujours bloquée 6 s après le lancement")
+			}
+		})
 	}
 }
 
