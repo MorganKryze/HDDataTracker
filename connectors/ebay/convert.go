@@ -73,7 +73,7 @@ var availabilities = map[string]string{
 }
 
 // skipReasons sont les raisons d'écarter un article, dans l'ordre du total écrit sur stderr.
-var skipReasons = []string{"id", "variantes", "montant", "état", "texte", "doublon"}
+var skipReasons = []string{"id", "variants", "amount", "condition", "text", "duplicate"}
 
 // skipError dit pourquoi un article est écarté : reason est l'une de skipReasons.
 type skipError struct {
@@ -91,15 +91,15 @@ func skip(reason, format string, args ...any) error {
 // avec sa raison ; une annonce rendue passe toujours Listing.Validate.
 func toListing(it ebayItem) (contract.Listing, error) {
 	if !itemIDRe.MatchString(it.ItemID) {
-		return contract.Listing{}, skip("id", "id hors de la forme v1|n|n")
+		return contract.Listing{}, skip("id", "id outside the v1|n|n form")
 	}
 	// Le prix d'une annonce à variantes est celui d'une seule d'entre elles, et la capacité est
 	// inconnue : le prix au To serait faux.
 	if it.ItemGroupType != "" || it.ItemGroupHref != "" {
-		return contract.Listing{}, skip("variantes", "annonce à variantes")
+		return contract.Listing{}, skip("variants", "listing with variants")
 	}
 	if it.ConditionID == forParts {
-		return contract.Listing{}, skip("état", "article pour pièces ou hors service")
+		return contract.Listing{}, skip("condition", "item for parts or not working")
 	}
 	condition, ok := conditionTable[it.ConditionID]
 	if !ok {
@@ -112,15 +112,15 @@ func toListing(it ebayItem) (contract.Listing, error) {
 		price = it.CurrentBidPrice
 	}
 	if price == nil {
-		return contract.Listing{}, skip("montant", "aucun prix")
+		return contract.Listing{}, skip("amount", "no price")
 	}
 	amount, err := cents(price.Value)
 	if err != nil || amount < 1 {
-		return contract.Listing{}, skip("montant", "prix %q illisible ou nul", price.Value)
+		return contract.Listing{}, skip("amount", "price %q unreadable or zero", price.Value)
 	}
 	ship, err := cheapestShipping(it.ShippingOptions)
 	if err != nil {
-		return contract.Listing{}, skip("montant", "%v", err)
+		return contract.Listing{}, skip("amount", "%v", err)
 	}
 
 	l := contract.Listing{
@@ -147,7 +147,7 @@ func toListing(it ebayItem) (contract.Listing, error) {
 		l.Availability = status
 	}
 	if err := l.Validate(); err != nil {
-		return contract.Listing{}, skip("texte", "%v", err)
+		return contract.Listing{}, skip("text", "%v", err)
 	}
 	return l, nil
 }
@@ -162,7 +162,7 @@ func cheapestShipping(options []shippingOption) (*contract.Money, error) {
 		}
 		amount, err := cents(o.ShippingCost.Value)
 		if err != nil {
-			return nil, fmt.Errorf("livraison %q illisible", o.ShippingCost.Value)
+			return nil, fmt.Errorf("shipping %q unreadable", o.ShippingCost.Value)
 		}
 		if best == nil || amount < best.Amount {
 			best = &contract.Money{Amount: amount, Currency: o.ShippingCost.Currency}
@@ -196,17 +196,17 @@ var amountRe = regexp.MustCompile(`^([0-9]{1,15})(?:\.([0-9]{1,2}))?$`)
 func cents(v string) (int64, error) {
 	m := amountRe.FindStringSubmatch(v)
 	if m == nil {
-		return 0, fmt.Errorf("montant %q illisible", v)
+		return 0, fmt.Errorf("amount %q unreadable", v)
 	}
 	units, err := strconv.ParseInt(m[1], 10, 64)
 	if err != nil {
-		return 0, fmt.Errorf("montant %q illisible\u202f: %w", v, err)
+		return 0, fmt.Errorf("amount %q unreadable: %w", v, err)
 	}
 	frac := int64(0)
 	if m[2] != "" {
 		frac, err = strconv.ParseInt((m[2] + "0")[:2], 10, 64)
 		if err != nil {
-			return 0, fmt.Errorf("montant %q illisible\u202f: %w", v, err)
+			return 0, fmt.Errorf("amount %q unreadable: %w", v, err)
 		}
 	}
 	return units*100 + frac, nil
@@ -216,12 +216,12 @@ func cents(v string) (int64, error) {
 // maximum en euros sont exigés ici : Browse refuse une recherche sans mots-clés.
 func searchParams(c contract.Criteria) (url.Values, error) {
 	if strings.TrimSpace(c.Query) == "" {
-		return nil, fmt.Errorf("%w\u202f: champ query vide, eBay exige des mots-clés", errBadInput)
+		return nil, fmt.Errorf("%w: empty query field, eBay requires keywords", errBadInput)
 	}
 	filters := []string{"deliveryCountry:" + shipTo(c), "conditionIds:{" + strings.Join(conditionIDs(c.Conditions), "|") + "}"}
 	if m := c.MaxPrice; m != nil {
 		if m.Currency != "EUR" {
-			return nil, fmt.Errorf("%w\u202f: champ max_price en %s, seul EUR est accepté", errBadInput, m.Currency)
+			return nil, fmt.Errorf("%w: max_price field in %s, only EUR is accepted", errBadInput, m.Currency)
 		}
 		filters = append(filters, fmt.Sprintf("price:[..%d.%02d],priceCurrency:EUR", m.Amount/100, m.Amount%100))
 	}

@@ -32,10 +32,10 @@ func buildEndpoints(cfg config) (config, error) {
 	base := cfg.getenv(envDemoBaseURL)
 	m := demoBaseRe.FindStringSubmatch(base)
 	if m == nil {
-		return cfg, fmt.Errorf("%w\u202f: %s doit valoir http://127.0.0.1:<port>, ce build ne parle qu'au faux eBay local", errBadInput, envDemoBaseURL)
+		return cfg, fmt.Errorf("%w: %s must be http://127.0.0.1:<port>, this build only talks to the local fake eBay", errBadInput, envDemoBaseURL)
 	}
 	if port, _ := strconv.Atoi(m[1]); port < 1 || port > 65535 {
-		return cfg, fmt.Errorf("%w\u202f: %s porte un port hors de 1 à 65535", errBadInput, envDemoBaseURL)
+		return cfg, fmt.Errorf("%w: %s holds a port outside 1 to 65535", errBadInput, envDemoBaseURL)
 	}
 	getenv := cfg.getenv
 	cfg.getenv = func(k string) string {

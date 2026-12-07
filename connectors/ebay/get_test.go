@@ -28,8 +28,8 @@ func itemFixture(t *testing.T, item http.HandlerFunc) *fake {
 	})
 }
 
-// changedItem sert l'article d'exemple après change, en 200.
-func changedItem(t *testing.T, change func(map[string]any)) http.HandlerFunc {
+// changedItemJSON is the sample item after change.
+func changedItemJSON(t *testing.T, change func(map[string]any)) []byte {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("testdata", "item.json"))
 	if err != nil {
@@ -44,6 +44,13 @@ func changedItem(t *testing.T, change func(map[string]any)) http.HandlerFunc {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return body
+}
+
+// changedItem serves the sample item after change, with status 200.
+func changedItem(t *testing.T, change func(map[string]any)) http.HandlerFunc {
+	t.Helper()
+	body := changedItemJSON(t, change)
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(body)
@@ -148,12 +155,18 @@ func TestGetIdOutsideEbayFormIsNotFoundWithoutCall(t *testing.T) {
 	}
 }
 
-func TestGetOtherFailuresAreNeverNotFound(t *testing.T) {
-	cases := []struct {
-		name   string
-		routes func(t *testing.T) map[string]http.HandlerFunc
-		code   int
-	}{
+// invisibleTitle puts a zero-width space in the item title, which the contract refuses.
+func invisibleTitle(item map[string]any) { item["title"] = "Disque dur NAS\u200b 12 To" }
+
+// getFailure is a failed read: the fake eBay routes and the expected code.
+type getFailure struct {
+	name   string
+	routes func(t *testing.T) map[string]http.HandlerFunc
+	code   int
+}
+
+func getFailures() []getFailure {
+	return []getFailure{
 		{"lecture 400", withItem(func(t *testing.T) http.HandlerFunc {
 			return serveFile(t, "error_500.json", http.StatusBadRequest)
 		}), contract.ExitError},
@@ -186,11 +199,14 @@ func TestGetOtherFailuresAreNeverNotFound(t *testing.T) {
 			return changedItem(t, func(item map[string]any) { item["itemId"] = "v1|110000000004|0" })
 		}), contract.ExitError},
 		{"titre à espace invisible", withItem(func(t *testing.T) http.HandlerFunc {
-			return changedItem(t, func(item map[string]any) { item["title"] = "Disque dur NAS\u200b 12 To" })
+			return changedItem(t, invisibleTitle)
 		}), contract.ExitError},
 	}
+}
+
+func TestGetOtherFailuresAreNeverNotFound(t *testing.T) {
 	secrets := []string{testClientSecret, testClientID, testToken, "Basic ", "Bearer "}
-	for _, c := range cases {
+	for _, c := range getFailures() {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFake(t, c.routes(t))
 			// Un délai de recherche bien plus long que la borne d'attente : une lecture qui le
@@ -242,14 +258,18 @@ func TestGetWithoutKeyExitsFive(t *testing.T) {
 	noCall(t, f)
 }
 
-func TestGetBadInputExitsTwo(t *testing.T) {
-	cases := []struct{ name, input string }{
-		{"id vide", `{"id":""}`},
-		{"id absent", `{}`},
-		{"stdin non JSON", `pas du json`},
-		{"entrée de 1 Mio plus 1 octet", getInput + strings.Repeat(" ", maxInput+1-len(getInput))},
+// getBadInputs are read requests refused with code 2 before any call.
+func getBadInputs() []struct{ name, input string } {
+	return []struct{ name, input string }{
+		{"empty id", `{"id":""}`},
+		{"missing id", `{}`},
+		{"stdin not JSON", `not json`},
+		{"input of 1 MiB plus 1 byte", getInput + strings.Repeat(" ", maxInput+1-len(getInput))},
 	}
-	for _, c := range cases {
+}
+
+func TestGetBadInputExitsTwo(t *testing.T) {
+	for _, c := range getBadInputs() {
 		t.Run(c.name, func(t *testing.T) {
 			f := itemFixture(t, serveFile(t, "item.json", http.StatusOK))
 			code, out, errOut := call(t, f.cfg, "get", c.input)

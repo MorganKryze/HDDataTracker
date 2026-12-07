@@ -20,11 +20,11 @@ func get(ctx context.Context, stdin io.Reader, stdout io.Writer, cfg config) err
 		return err
 	}
 	if req.ID == "" {
-		return fmt.Errorf("%w\u202f: champ id vide", errBadInput)
+		return fmt.Errorf("%w: empty id field", errBadInput)
 	}
 	// Un id qu'eBay n'a pas pu donner ne désigne aucune annonce : inutile de l'appeler.
 	if !itemIDRe.MatchString(req.ID) {
-		return fmt.Errorf("%w\u202f: id %q hors de la forme v1|n|n", errNotFound, req.ID)
+		return fmt.Errorf("%w: id %q outside the v1|n|n form", errNotFound, req.ID)
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, cfg.getTimeout)
@@ -37,19 +37,19 @@ func get(ctx context.Context, stdin io.Reader, stdout io.Writer, cfg config) err
 	if err := s.getJSON(ctx, "/item/"+url.PathEscape(req.ID), nil, "FR", &it); err != nil {
 		var ae *apiError
 		if errors.As(err, &ae) && ae.Status == http.StatusNotFound {
-			return fmt.Errorf("%w\u202f: %v", errNotFound, err)
+			return fmt.Errorf("%w: %v", errNotFound, err)
 		}
-		return fmt.Errorf("lecture eBay\u202f: %w", err)
+		return fmt.Errorf("eBay read: %w", err)
 	}
 	l, err := toListing(it)
 	if err != nil {
-		return fmt.Errorf("annonce %q inutilisable\u202f: %w", req.ID, err)
+		return fmt.Errorf("listing %q unusable: %w", req.ID, err)
 	}
 	if l.ID != req.ID {
-		return fmt.Errorf("eBay renvoie l'annonce %q pour l'id %q", l.ID, req.ID)
+		return fmt.Errorf("eBay returns listing %q for id %q", l.ID, req.ID)
 	}
 	if err := newEncoder(stdout).Encode(l); err != nil {
-		return fmt.Errorf("écriture sur stdout\u202f: %w", err)
+		return fmt.Errorf("writing to stdout: %w", err)
 	}
 	return nil
 }

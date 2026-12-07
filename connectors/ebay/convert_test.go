@@ -166,19 +166,19 @@ func TestToListingRefusesUnusableItems(t *testing.T) {
 		item   ebayItem
 		reason string
 	}{
-		{"pour pièces", itemWith(func(it *ebayItem) { it.ConditionID = "7000" }), "état"},
-		{"variantes par le type", itemWith(func(it *ebayItem) { it.ItemGroupType = "SELLER_DEFINED_VARIATIONS" }), "variantes"},
+		{"pour pièces", itemWith(func(it *ebayItem) { it.ConditionID = "7000" }), "condition"},
+		{"variantes par le type", itemWith(func(it *ebayItem) { it.ItemGroupType = "SELLER_DEFINED_VARIATIONS" }), "variants"},
 		{"variantes par le lien", itemWith(func(it *ebayItem) {
 			it.ItemGroupHref = "https://api.ebay.com/buy/browse/v1/item/get_items_by_item_group?item_group_id=1"
-		}), "variantes"},
-		{"trois décimales", itemWith(func(it *ebayItem) { it.Price.Value = "10.999" }), "montant"},
-		{"prix nul", itemWith(func(it *ebayItem) { it.Price.Value = "0.00" }), "montant"},
-		{"sans prix", itemWith(func(it *ebayItem) { it.Price = nil }), "montant"},
+		}), "variants"},
+		{"trois décimales", itemWith(func(it *ebayItem) { it.Price.Value = "10.999" }), "amount"},
+		{"prix nul", itemWith(func(it *ebayItem) { it.Price.Value = "0.00" }), "amount"},
+		{"sans prix", itemWith(func(it *ebayItem) { it.Price = nil }), "amount"},
 		{"livraison illisible", itemWith(func(it *ebayItem) {
 			it.ShippingOptions = []shippingOption{shipping("FIXED", "-1")}
-		}), "montant"},
-		{"largeur nulle", itemWith(func(it *ebayItem) { it.Title = "Disque\u200bdur" }), "texte"},
-		{"adresse http", itemWith(func(it *ebayItem) { it.ItemWebURL = "http://www.ebay.fr/itm/1" }), "texte"},
+		}), "amount"},
+		{"largeur nulle", itemWith(func(it *ebayItem) { it.Title = "Disque\u200bdur" }), "text"},
+		{"adresse http", itemWith(func(it *ebayItem) { it.ItemWebURL = "http://www.ebay.fr/itm/1" }), "text"},
 		{"id hors forme", itemWith(func(it *ebayItem) { it.ItemID = "110000000001" }), "id"},
 		{"id à trois parties fausses", itemWith(func(it *ebayItem) { it.ItemID = "v1|11a|0" }), "id"},
 		{"id avec un saut de ligne", itemWith(func(it *ebayItem) { it.ItemID = "v1|1|0\n" }), "id"},

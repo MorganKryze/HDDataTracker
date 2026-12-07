@@ -42,10 +42,10 @@ const (
 )
 
 var (
-	errBadInput      = errors.New("demande refusée")
-	errNotConfigured = errors.New("connecteur non configuré")
-	errRateLimited   = errors.New("eBay limite les appels (429), réessayer plus tard")
-	errNotFound      = errors.New("annonce introuvable")
+	errBadInput      = errors.New("bad request")
+	errNotConfigured = errors.New("connector not configured")
+	errRateLimited   = errors.New("eBay is limiting calls (429), try again later")
+	errNotFound      = errors.New("listing not found")
 )
 
 // maxSkipLines borne les lignes d'annonces écartées sur stderr ; le total par raison suit.
@@ -59,7 +59,7 @@ func main() {
 // stderr, en français, sans jamais la valeur d'une variable d'environnement ni le jeton.
 func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, cfg config) int {
 	if len(args) == 0 {
-		fmt.Fprintf(stderr, "usage\u202f: %s describe|search\n", name)
+		fmt.Fprintf(stderr, "usage: %s describe|search\n", name)
 		return contract.ExitBadInput
 	}
 	var err error
@@ -75,10 +75,10 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 			err = get(ctx, stdin, stdout, cfg)
 		}
 	default:
-		err = fmt.Errorf("%w\u202f: opération inconnue «\u202f%s\u202f», attendu describe ou search", errBadInput, args[0])
+		err = fmt.Errorf("%w: unknown operation %q, expected describe or search", errBadInput, args[0])
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "%s\u202f: %v\n", name, err)
+		fmt.Fprintf(stderr, "%s: %v\n", name, err)
 	}
 	return exitCode(err)
 }
@@ -126,7 +126,7 @@ func search(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, cfg 
 		return err
 	}
 	if err := c.Validate(); err != nil {
-		return fmt.Errorf("%w\u202f: %v", errBadInput, err)
+		return fmt.Errorf("%w: %v", errBadInput, err)
 	}
 	q, err := searchParams(c)
 	if err != nil {
@@ -154,7 +154,7 @@ func search(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, cfg 
 		q.Set("offset", strconv.Itoa(page*pageSize))
 		var p searchPage
 		if err := s.getJSON(ctx, "/item_summary/search", q, shipTo(c), &p); err != nil {
-			return fmt.Errorf("recherche eBay\u202f: %w", err)
+			return fmt.Errorf("eBay search: %w", err)
 		}
 		for _, it := range p.ItemSummaries {
 			if len(written) == limit {
@@ -166,11 +166,11 @@ func search(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, cfg 
 				continue
 			}
 			if written[l.ID] {
-				skipped.add(l.ID, &skipError{reason: "doublon", err: errors.New("id déjà écrit")})
+				skipped.add(l.ID, &skipError{reason: "duplicate", err: errors.New("id already written")})
 				continue
 			}
 			if err := enc.Encode(l); err != nil {
-				return fmt.Errorf("écriture sur stdout\u202f: %w", err)
+				return fmt.Errorf("writing to stdout: %w", err)
 			}
 			written[l.ID] = true
 		}
@@ -191,7 +191,7 @@ type skipLog struct {
 func newSkipLog(w io.Writer) *skipLog { return &skipLog{w: w, counts: map[string]int{}} }
 
 func (s *skipLog) add(id string, err error) {
-	reason := "texte"
+	reason := "text"
 	var se *skipError
 	if errors.As(err, &se) {
 		reason = se.reason
@@ -199,7 +199,7 @@ func (s *skipLog) add(id string, err error) {
 	s.counts[reason]++
 	if s.lines < maxSkipLines {
 		s.lines++
-		fmt.Fprintf(s.w, "%s\u202f: annonce %q écartée (%s)\u202f: %v\n", name, id, reason, err)
+		fmt.Fprintf(s.w, "%s: listing %q skipped (%s): %v\n", name, id, reason, err)
 	}
 }
 
@@ -211,7 +211,7 @@ func (s *skipLog) total() {
 		}
 	}
 	if len(parts) > 0 {
-		fmt.Fprintf(s.w, "%s\u202f: annonces écartées\u202f: %s\n", name, strings.Join(parts, ", "))
+		fmt.Fprintf(s.w, "%s: listings skipped: %s\n", name, strings.Join(parts, ", "))
 	}
 }
 
@@ -220,13 +220,13 @@ func (s *skipLog) total() {
 func readJSON(stdin io.Reader, v any) error {
 	raw, err := io.ReadAll(io.LimitReader(stdin, maxInput+1))
 	if err != nil {
-		return fmt.Errorf("lecture de stdin\u202f: %w", err)
+		return fmt.Errorf("reading stdin: %w", err)
 	}
 	if len(raw) > maxInput {
-		return fmt.Errorf("%w\u202f: entrée de plus de %d octets", errBadInput, maxInput)
+		return fmt.Errorf("%w: input over %d bytes", errBadInput, maxInput)
 	}
 	if err := json.Unmarshal(raw, v); err != nil {
-		return fmt.Errorf("%w\u202f: JSON illisible sur stdin (%v)", errBadInput, err)
+		return fmt.Errorf("%w: unreadable JSON on stdin (%v)", errBadInput, err)
 	}
 	return nil
 }

@@ -60,12 +60,12 @@ type apiError struct {
 }
 
 func (e *apiError) Error() string {
-	msg := fmt.Sprintf("eBay répond %d", e.Status)
+	msg := fmt.Sprintf("eBay answers %d", e.Status)
 	if e.ErrorID != 0 {
 		msg += fmt.Sprintf(" (errorId %d)", e.ErrorID)
 	}
 	if e.Message != "" {
-		msg += fmt.Sprintf("\u202f: %q", cutRunes(e.Message, 200))
+		msg += fmt.Sprintf(": %q", cutRunes(e.Message, 200))
 	}
 	return msg
 }
@@ -113,9 +113,9 @@ func newSession(ctx context.Context, cfg config) (*session, error) {
 	}
 	switch len(missing) {
 	case 1:
-		return nil, fmt.Errorf("%w\u202f: variable %s absente ou vide", errNotConfigured, missing[0])
+		return nil, fmt.Errorf("%w: variable %s missing or empty", errNotConfigured, missing[0])
 	case 2:
-		return nil, fmt.Errorf("%w\u202f: variables %s absentes ou vides", errNotConfigured, strings.Join(missing, " et "))
+		return nil, fmt.Errorf("%w: variables %s missing or empty", errNotConfigured, strings.Join(missing, " and "))
 	}
 
 	form := url.Values{
@@ -124,28 +124,28 @@ func newSession(ctx context.Context, cfg config) (*session, error) {
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.tokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return nil, fmt.Errorf("demande de jeton\u202f: %w", err)
+		return nil, fmt.Errorf("token request: %w", err)
 	}
 	req.SetBasicAuth(id, secret)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	status, body, err := send(cfg.client, req)
 	if err != nil {
-		return nil, fmt.Errorf("demande de jeton\u202f: %w", err)
+		return nil, fmt.Errorf("token request: %w", err)
 	}
 	switch {
 	case status == http.StatusBadRequest || status == http.StatusUnauthorized:
-		return nil, fmt.Errorf("%w\u202f: eBay refuse les identifiants (statut %d), vérifier %s et %s", errNotConfigured, status, envClientID, envClientSecret)
+		return nil, fmt.Errorf("%w: eBay refuses the credentials (status %d), check %s and %s", errNotConfigured, status, envClientID, envClientSecret)
 	case status == http.StatusTooManyRequests:
-		return nil, fmt.Errorf("demande de jeton\u202f: %w", errRateLimited)
+		return nil, fmt.Errorf("token request: %w", errRateLimited)
 	case status < 200 || status > 299:
-		return nil, fmt.Errorf("demande de jeton\u202f: %w", newAPIError(status, body))
+		return nil, fmt.Errorf("token request: %w", newAPIError(status, body))
 	}
 	var tok struct {
 		AccessToken string `json:"access_token"`
 	}
 	if err := json.Unmarshal(body, &tok); err != nil || tok.AccessToken == "" {
-		return nil, errors.New("demande de jeton\u202f: réponse eBay sans access_token")
+		return nil, errors.New("token request: eBay response without access_token")
 	}
 	return &session{cfg: cfg, token: tok.AccessToken}, nil
 }
@@ -160,7 +160,7 @@ func (s *session) getJSON(ctx context.Context, path string, q url.Values, shipTo
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return fmt.Errorf("appel eBay\u202f: %w", err)
+		return fmt.Errorf("eBay call: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+s.token)
 	req.Header.Set("X-EBAY-C-MARKETPLACE-ID", marketplace)
@@ -169,7 +169,7 @@ func (s *session) getJSON(ctx context.Context, path string, q url.Values, shipTo
 	req.Header.Set("Accept", "application/json")
 	status, body, err := send(s.cfg.client, req)
 	if err != nil {
-		return fmt.Errorf("appel eBay\u202f: %w", err)
+		return fmt.Errorf("eBay call: %w", err)
 	}
 	switch {
 	case status == http.StatusTooManyRequests:
@@ -178,7 +178,7 @@ func (s *session) getJSON(ctx context.Context, path string, q url.Values, shipTo
 		return newAPIError(status, body)
 	}
 	if err := json.Unmarshal(body, v); err != nil {
-		return fmt.Errorf("réponse eBay illisible\u202f: %w", err)
+		return fmt.Errorf("unreadable eBay response: %w", err)
 	}
 	return nil
 }
@@ -197,7 +197,7 @@ func send(client *http.Client, req *http.Request) (int, []byte, error) {
 		return 0, nil, netError(req.URL.Host, err)
 	}
 	if len(body) > maxBody {
-		return 0, nil, fmt.Errorf("réponse de %s de plus de 4 Mio", req.URL.Host)
+		return 0, nil, fmt.Errorf("response from %s over 4 MiB", req.URL.Host)
 	}
 	return resp.StatusCode, body, nil
 }
@@ -206,11 +206,11 @@ func send(client *http.Client, req *http.Request) (int, []byte, error) {
 // est cité.
 func netError(host string, err error) error {
 	if errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf("délai dépassé vers %s", host)
+		return fmt.Errorf("timeout reaching %s", host)
 	}
 	var ue *url.Error
 	if errors.As(err, &ue) {
 		err = ue.Err
 	}
-	return fmt.Errorf("échec réseau vers %s\u202f: %w", host, err)
+	return fmt.Errorf("network failure reaching %s: %w", host, err)
 }

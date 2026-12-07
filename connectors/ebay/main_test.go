@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,13 +13,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/MorganKryze/HDDataTracker/contract"
 )
@@ -325,22 +326,35 @@ func TestSearchSkipsUnusableItems(t *testing.T) {
 	f := searchFixture(t)
 	_, _, errOut := searchIDs(t, f.cfg, `{"query":"12TB NAS"}`)
 	for id, reason := range map[string]string{
-		"v1|110000000006|0": "variantes",
-		"v1|110000000007|0": "montant",
-		"v1|110000000008|0": "texte",
-		"v1|110000000009|0": "état",
+		"v1|110000000006|0": "variants",
+		"v1|110000000007|0": "amount",
+		"v1|110000000008|0": "text",
+		"v1|110000000009|0": "condition",
 	} {
 		if line := skipLine(errOut, id); !strings.Contains(line, reason) {
 			t.Errorf("%s : ligne %q ne dit pas %s", id, line, reason)
 		}
 	}
-	for _, total := range []string{"variantes 1", "montant 1", "texte 1", "état 1"} {
+	for _, total := range []string{"variants 1", "amount 1", "text 1", "condition 1"} {
 		if !strings.Contains(errOut, total) {
 			t.Errorf("stderr %q sans le total %q", errOut, total)
 		}
 	}
 
 	// Le même article revient à la page suivante : il n'est écrit qu'une fois.
+	f = duplicatePages(t)
+	ids, _, errOut := searchIDs(t, f.cfg, `{"query":"12TB NAS"}`)
+	if !slices.Equal(ids, []string{"v1|110000000001|0"}) {
+		t.Errorf("ids %v, attendu un seul v1|110000000001|0", ids)
+	}
+	if f.count("/item_summary/search") != 2 || !strings.Contains(errOut, "duplicate 1") {
+		t.Errorf("%d pages, stderr %q ; attendu 2 pages et un doublon", f.count("/item_summary/search"), errOut)
+	}
+}
+
+// duplicatePages serves the same item on two pages: the first page links to the second.
+func duplicatePages(t *testing.T) *fake {
+	t.Helper()
 	page := func(offset int, next bool) string {
 		body := fmt.Sprintf(`{"total":2,"offset":%d,"itemSummaries":[{"itemId":"v1|110000000001|0","title":"Disque dur NAS 12 To","itemWebUrl":"https://www.ebay.fr/itm/110000000001","price":{"value":"189.90","currency":"EUR"},"conditionId":"1000"}]`, offset)
 		if next {
@@ -348,20 +362,13 @@ func TestSearchSkipsUnusableItems(t *testing.T) {
 		}
 		return body + "}"
 	}
-	f = newFake(t, map[string]http.HandlerFunc{
+	return newFake(t, map[string]http.HandlerFunc{
 		"/token": serveFile(t, "token.json", http.StatusOK),
 		"/item_summary/search": func(w http.ResponseWriter, r *http.Request) {
 			offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
 			_, _ = w.Write([]byte(page(offset, offset == 0)))
 		},
 	})
-	ids, _, errOut := searchIDs(t, f.cfg, `{"query":"12TB NAS"}`)
-	if !slices.Equal(ids, []string{"v1|110000000001|0"}) {
-		t.Errorf("ids %v, attendu un seul v1|110000000001|0", ids)
-	}
-	if f.count("/item_summary/search") != 2 || !strings.Contains(errOut, "doublon 1") {
-		t.Errorf("%d pages, stderr %q ; attendu 2 pages et un doublon", f.count("/item_summary/search"), errOut)
-	}
 }
 
 // generated sert des pages fabriquées selon offset et limit, sur 10 000 articles. usable à
@@ -525,8 +532,8 @@ func failures() []failure {
 		}
 	}
 	return []failure{
-		{"jeton refusé 401", tokenOnly("token_invalid_client.json", http.StatusUnauthorized), contract.ExitNotConfigured, "identifiants", noSearch},
-		{"jeton refusé 400", tokenOnly("token_invalid_client.json", http.StatusBadRequest), contract.ExitNotConfigured, "identifiants", noSearch},
+		{"jeton refusé 401", tokenOnly("token_invalid_client.json", http.StatusUnauthorized), contract.ExitNotConfigured, "credentials", noSearch},
+		{"jeton refusé 400", tokenOnly("token_invalid_client.json", http.StatusBadRequest), contract.ExitNotConfigured, "credentials", noSearch},
 		{"jeton 500", tokenOnly("error_500.json", http.StatusInternalServerError), contract.ExitError, "500", noSearch},
 		{"recherche 429", withToken(func(t *testing.T) http.HandlerFunc {
 			return serveFile(t, "error_429.json", http.StatusTooManyRequests)
@@ -550,7 +557,7 @@ func failures() []failure {
 		{"corps de 4 Mio plus 1 octet", withToken(func(*testing.T) http.HandlerFunc {
 			body := padded(maxBody + 1)
 			return func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }
-		}), contract.ExitError, "4 Mio", nil},
+		}), contract.ExitError, "4 MiB", nil},
 		{"corps sans fin", withToken(func(*testing.T) http.HandlerFunc {
 			return func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte(`{"total":0,"itemSummaries":[]}`))
@@ -561,11 +568,11 @@ func failures() []failure {
 					}
 				}
 			}
-		}), contract.ExitError, "4 Mio", nil},
-		{"serveur bloqué", withToken(blocked), contract.ExitError, "délai", nil},
+		}), contract.ExitError, "4 MiB", nil},
+		{"serveur bloqué", withToken(blocked), contract.ExitError, "timeout", nil},
 		{"jeton bloqué", func(t *testing.T) map[string]http.HandlerFunc {
 			return map[string]http.HandlerFunc{"/token": blocked(t)}
-		}, contract.ExitError, "délai", noSearch},
+		}, contract.ExitError, "timeout", noSearch},
 	}
 }
 
@@ -685,69 +692,134 @@ func TestEbayErrorNeverQuotesTheWholeBody(t *testing.T) {
 	}
 }
 
-// plainSpaceRe trouve une espace ordinaire là où la typographie française veut une espace fine
-// insécable : avant « : ; ? ! » et à l'intérieur des guillemets.
-var plainSpaceRe = regexp.MustCompile(` [:;?!]|« | »`)
+// notEnglish finds what an English message never holds: a narrow no-break space, French
+// quotation marks or a letter outside ASCII. It returns -1 when there is none.
+func notEnglish(s string) rune {
+	for _, r := range s {
+		if r == '\u202f' || r == '«' || r == '»' || (r > unicode.MaxASCII && unicode.IsLetter(r)) {
+			return r
+		}
+	}
+	return -1
+}
 
-func TestStderrUsesFrenchTypography(t *testing.T) {
+// contractMessages lists what the contract package says about the values these tests refuse:
+// the criteria of badInputs and the fixture items it rejects. The connector quotes them as they
+// are; their wording belongs to the contract and its own tests.
+func contractMessages(t *testing.T) []string {
+	t.Helper()
+	var msgs []string
+	for _, c := range badInputs() {
+		var crit contract.Criteria
+		if json.Unmarshal([]byte(c.input), &crit) == nil {
+			if err := crit.Validate(); err != nil {
+				msgs = append(msgs, err.Error())
+			}
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join("testdata", "search.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var page searchPage
+	if err := json.Unmarshal(raw, &page); err != nil {
+		t.Fatal(err)
+	}
+	items := page.ItemSummaries
+	for _, change := range []func(map[string]any){invisibleTitle} {
+		var it ebayItem
+		if err := json.Unmarshal(changedItemJSON(t, change), &it); err != nil {
+			t.Fatal(err)
+		}
+		items = append(items, it)
+	}
+	for _, it := range items {
+		var se *skipError
+		if _, err := toListing(it); errors.As(err, &se) && se.reason == "text" {
+			msgs = append(msgs, se.err.Error())
+		}
+	}
+	return msgs
+}
+
+func TestStderrIsEnglish(t *testing.T) {
+	quoted := contractMessages(t)
 	check := func(t *testing.T, errOut string) {
 		t.Helper()
 		if errOut == "" {
-			t.Fatal("stderr vide")
+			t.Fatal("empty stderr")
 		}
-		if m := plainSpaceRe.FindString(errOut); m != "" {
-			t.Errorf("espace ordinaire dans %q sur stderr : %q", m, errOut)
+		own := errOut
+		for _, q := range quoted {
+			own = strings.ReplaceAll(own, q, "")
+		}
+		if r := notEnglish(own); r != -1 {
+			t.Errorf("stderr holds %q (%U), not English: %q", r, r, errOut)
 		}
 	}
 	for _, c := range failures() {
-		t.Run(c.name, func(t *testing.T) {
+		t.Run("search "+c.name, func(t *testing.T) {
 			f := newFake(t, c.routes(t))
 			_, _, errOut := call(t, f.cfg, "search", `{"query":"12TB NAS"}`)
 			check(t, errOut)
 		})
 	}
-	for _, c := range []struct{ name, op, input string }{
-		{"opération inconnue", "delete", `{"query":"12TB NAS"}`},
-		{"stdin non JSON", "search", `pas du json`},
-		{"query vide", "search", `{"query":""}`},
-		{"limit 1001", "search", `{"query":"12TB NAS","limit":1001}`},
-		{"max_price en USD", "search", `{"query":"12TB NAS","max_price":{"amount":20000,"currency":"USD"}}`},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			f := searchFixture(t)
-			_, _, errOut := call(t, f.cfg, c.op, c.input)
+	for _, c := range badInputs() {
+		t.Run("bad input "+c.name, func(t *testing.T) {
+			_, _, errOut := call(t, searchFixture(t).cfg, c.op, c.input)
 			check(t, errOut)
 		})
 	}
-	t.Run("opération inconnue entre guillemets", func(t *testing.T) {
-		_, _, errOut := call(t, searchFixture(t).cfg, "delete", `{}`)
-		if !strings.Contains(errOut, "«\u202fdelete\u202f»") {
-			t.Errorf("stderr %q sans «\u202fdelete\u202f»", errOut)
-		}
+	for _, c := range getFailures() {
+		t.Run("get "+c.name, func(t *testing.T) {
+			f := newFake(t, c.routes(t))
+			_, _, errOut := call(t, f.cfg, "get", getInput)
+			check(t, errOut)
+		})
+	}
+	for _, c := range getBadInputs() {
+		t.Run("get bad input "+c.name, func(t *testing.T) {
+			_, _, errOut := call(t, itemFixture(t, serveFile(t, "item.json", http.StatusOK)).cfg, "get", c.input)
+			check(t, errOut)
+		})
+	}
+	t.Run("get id outside the eBay form", func(t *testing.T) {
+		_, _, errOut := call(t, itemFixture(t, serveFile(t, "item.json", http.StatusOK)).cfg, "get", `{"id":"v1|abc|0"}`)
+		check(t, errOut)
 	})
-	t.Run("aucun argument", func(t *testing.T) {
+	t.Run("get 404", func(t *testing.T) {
+		_, _, errOut := call(t, itemFixture(t, serveFile(t, "error_404.json", http.StatusNotFound)).cfg, "get", getInput)
+		check(t, errOut)
+	})
+	t.Run("no argument", func(t *testing.T) {
 		var out, errOut bytes.Buffer
 		run(context.Background(), nil, strings.NewReader(""), &out, &errOut, searchFixture(t).cfg)
 		check(t, errOut.String())
 	})
-	t.Run("variables absentes", func(t *testing.T) {
-		f := searchFixture(t)
-		f.cfg.getenv = func(string) string { return "" }
-		_, _, errOut := call(t, f.cfg, "search", `{"query":"12TB NAS"}`)
+	for _, env := range []map[string]string{{}, {envClientID: testClientID}} {
+		t.Run(fmt.Sprintf("%d of 2 variables set", len(env)), func(t *testing.T) {
+			f := searchFixture(t)
+			f.cfg.getenv = func(k string) string { return env[k] }
+			_, _, errOut := call(t, f.cfg, "search", `{"query":"12TB NAS"}`)
+			check(t, errOut)
+		})
+	}
+	t.Run("skipped listings", func(t *testing.T) {
+		_, _, errOut := searchIDs(t, searchFixture(t).cfg, `{"query":"12TB NAS"}`)
 		check(t, errOut)
 	})
-	t.Run("annonces écartées", func(t *testing.T) {
-		_, _, errOut := searchIDs(t, searchFixture(t).cfg, `{"query":"12TB NAS"}`)
+	t.Run("duplicate listing", func(t *testing.T) {
+		_, _, errOut := searchIDs(t, duplicatePages(t).cfg, `{"query":"12TB NAS"}`)
 		check(t, errOut)
 	})
 }
 
-// Une espace fine insécable s'écrit \u202f dans le code, comme dans le contrat : écrite telle
-// quelle, elle ne se distingue pas d'une espace ordinaire à la relecture.
+// An invisible space is written \u202f, \u00a0 or \u200b in the code: written as is, it cannot
+// be told from a plain space when the code is read back.
 func TestSourceSpellsInvisibleSpacesAsEscapes(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil || len(files) == 0 {
-		t.Fatalf("fichiers Go introuvables : %v", err)
+		t.Fatalf("no Go files found: %v", err)
 	}
 	for _, name := range files {
 		src, err := os.ReadFile(name)
@@ -756,48 +828,54 @@ func TestSourceSpellsInvisibleSpacesAsEscapes(t *testing.T) {
 		}
 		for i, line := range strings.Split(string(src), "\n") {
 			if strings.ContainsAny(line, "\u202f\u00a0\u200b") {
-				t.Errorf("%s:%d : espace invisible écrite telle quelle, attendu son échappement", name, i+1)
+				t.Errorf("%s:%d: invisible space written as is, expected its escape", name, i+1)
 			}
 		}
 	}
 }
 
-func TestBadInputExitsTwo(t *testing.T) {
+// badInput is a request the connector refuses with code 2 before any call.
+type badInput struct {
+	name, op, input, message string
+}
+
+func badInputs() []badInput {
 	oversize := `{"query":"12TB NAS"}` + strings.Repeat(" ", maxInput+1-len(`{"query":"12TB NAS"}`))
-	cases := []struct {
-		name, op, input, message string
-	}{
-		{"opération inconnue", "delete", `{"query":"12TB NAS"}`, "opération inconnue"},
-		{"stdin non JSON", "search", `pas du json`, "JSON illisible"},
-		{"entrée de 1 Mio plus 1 octet", "search", oversize, "octets"},
-		{"query vide", "search", `{"query":""}`, "query"},
-		{"query absente", "search", `{"limit":5}`, "query"},
-		{"query d'espaces", "search", `{"query":"   "}`, "query"},
+	return []badInput{
+		{"unknown operation", "delete", `{"query":"12TB NAS"}`, "unknown operation"},
+		{"stdin not JSON", "search", `not json`, "unreadable JSON"},
+		{"input of 1 MiB plus 1 byte", "search", oversize, "bytes"},
+		{"empty query", "search", `{"query":""}`, "query"},
+		{"missing query", "search", `{"limit":5}`, "query"},
+		{"query of spaces", "search", `{"query":"   "}`, "query"},
 		{"limit 1001", "search", `{"query":"12TB NAS","limit":1001}`, "limit"},
-		{"max_price en USD", "search", `{"query":"12TB NAS","max_price":{"amount":20000,"currency":"USD"}}`, "max_price"},
+		{"max_price in USD", "search", `{"query":"12TB NAS","max_price":{"amount":20000,"currency":"USD"}}`, "max_price"},
 	}
+}
+
+func TestBadInputExitsTwo(t *testing.T) {
 	check := func(t *testing.T, f *fake, code int, out, errOut, message string) {
 		t.Helper()
 		if code != contract.ExitBadInput || out != "" {
-			t.Errorf("code %d, stdout %q ; attendu %d et rien", code, out, contract.ExitBadInput)
+			t.Errorf("code %d, stdout %q; expected %d and nothing", code, out, contract.ExitBadInput)
 		}
 		if !strings.Contains(errOut, message) {
-			t.Errorf("stderr %q ne contient pas %q", errOut, message)
+			t.Errorf("stderr %q does not hold %q", errOut, message)
 		}
 		for _, p := range paths {
 			if n := f.count(p); n != 0 {
-				t.Errorf("%d appels sur %s pour une demande refusée", n, p)
+				t.Errorf("%d calls to %s for a refused request", n, p)
 			}
 		}
 	}
-	for _, c := range cases {
+	for _, c := range badInputs() {
 		t.Run(c.name, func(t *testing.T) {
 			f := searchFixture(t)
 			code, out, errOut := call(t, f.cfg, c.op, c.input)
 			check(t, f, code, out, errOut, c.message)
 		})
 	}
-	t.Run("aucun argument", func(t *testing.T) {
+	t.Run("no argument", func(t *testing.T) {
 		f := searchFixture(t)
 		var out, errOut bytes.Buffer
 		code := run(context.Background(), nil, strings.NewReader(""), &out, &errOut, f.cfg)
