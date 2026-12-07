@@ -41,8 +41,7 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
-	// 127.0.0.1 en dur : le faux eBay n'est jamais joignable depuis une autre machine.
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := listen()
 	if err != nil {
 		fmt.Fprintf(stderr, "fakeebay : écoute impossible sur 127.0.0.1 : %v\n", err)
 		return 1
@@ -72,6 +71,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// listen opens a free port on 127.0.0.1: the fake eBay is never reachable from another machine.
+func listen() (net.Listener, error) {
+	return net.Listen("tcp", "127.0.0.1:0")
 }
 
 // server rejoue les réponses de l'API Browse sur les annonces de items.json.

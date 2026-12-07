@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -220,6 +221,18 @@ func TestGetItem(t *testing.T) {
 	}
 	if len(notFound.Errors) != 1 || notFound.Errors[0].ErrorID != 11001 {
 		t.Errorf("id inconnu : erreurs %+v, attendu errorId 11001", notFound.Errors)
+	}
+}
+
+func TestListenIsLoopbackOnly(t *testing.T) {
+	ln, err := listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	addr, ok := ln.Addr().(*net.TCPAddr)
+	if !ok || !addr.IP.IsLoopback() {
+		t.Errorf("listening on %v, expected a loopback address only", ln.Addr())
 	}
 }
 
