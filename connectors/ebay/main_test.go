@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -681,6 +682,83 @@ func TestEbayErrorNeverQuotesTheWholeBody(t *testing.T) {
 				t.Errorf("stderr cite le corps hors du premier message : %q", errOut)
 			}
 		})
+	}
+}
+
+// plainSpaceRe trouve une espace ordinaire là où la typographie française veut une espace fine
+// insécable : avant « : ; ? ! » et à l'intérieur des guillemets.
+var plainSpaceRe = regexp.MustCompile(` [:;?!]|« | »`)
+
+func TestStderrUsesFrenchTypography(t *testing.T) {
+	check := func(t *testing.T, errOut string) {
+		t.Helper()
+		if errOut == "" {
+			t.Fatal("stderr vide")
+		}
+		if m := plainSpaceRe.FindString(errOut); m != "" {
+			t.Errorf("espace ordinaire dans %q sur stderr : %q", m, errOut)
+		}
+	}
+	for _, c := range failures() {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFake(t, c.routes(t))
+			_, _, errOut := call(t, f.cfg, "search", `{"query":"12TB NAS"}`)
+			check(t, errOut)
+		})
+	}
+	for _, c := range []struct{ name, op, input string }{
+		{"opération inconnue", "delete", `{"query":"12TB NAS"}`},
+		{"stdin non JSON", "search", `pas du json`},
+		{"query vide", "search", `{"query":""}`},
+		{"limit 1001", "search", `{"query":"12TB NAS","limit":1001}`},
+		{"max_price en USD", "search", `{"query":"12TB NAS","max_price":{"amount":20000,"currency":"USD"}}`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := searchFixture(t)
+			_, _, errOut := call(t, f.cfg, c.op, c.input)
+			check(t, errOut)
+		})
+	}
+	t.Run("opération inconnue entre guillemets", func(t *testing.T) {
+		_, _, errOut := call(t, searchFixture(t).cfg, "delete", `{}`)
+		if !strings.Contains(errOut, "«\u202fdelete\u202f»") {
+			t.Errorf("stderr %q sans «\u202fdelete\u202f»", errOut)
+		}
+	})
+	t.Run("aucun argument", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		run(context.Background(), nil, strings.NewReader(""), &out, &errOut, searchFixture(t).cfg)
+		check(t, errOut.String())
+	})
+	t.Run("variables absentes", func(t *testing.T) {
+		f := searchFixture(t)
+		f.cfg.getenv = func(string) string { return "" }
+		_, _, errOut := call(t, f.cfg, "search", `{"query":"12TB NAS"}`)
+		check(t, errOut)
+	})
+	t.Run("annonces écartées", func(t *testing.T) {
+		_, _, errOut := searchIDs(t, searchFixture(t).cfg, `{"query":"12TB NAS"}`)
+		check(t, errOut)
+	})
+}
+
+// Une espace fine insécable s'écrit \u202f dans le code, comme dans le contrat : écrite telle
+// quelle, elle ne se distingue pas d'une espace ordinaire à la relecture.
+func TestSourceSpellsInvisibleSpacesAsEscapes(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("fichiers Go introuvables : %v", err)
+	}
+	for _, name := range files {
+		src, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(src), "\n") {
+			if strings.ContainsAny(line, "\u202f\u00a0\u200b") {
+				t.Errorf("%s:%d : espace invisible écrite telle quelle, attendu son échappement", name, i+1)
+			}
+		}
 	}
 }
 

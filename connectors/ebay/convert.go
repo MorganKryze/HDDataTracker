@@ -200,13 +200,13 @@ func cents(v string) (int64, error) {
 	}
 	units, err := strconv.ParseInt(m[1], 10, 64)
 	if err != nil {
-		return 0, fmt.Errorf("montant %q illisible : %w", v, err)
+		return 0, fmt.Errorf("montant %q illisible\u202f: %w", v, err)
 	}
 	frac := int64(0)
 	if m[2] != "" {
 		frac, err = strconv.ParseInt((m[2] + "0")[:2], 10, 64)
 		if err != nil {
-			return 0, fmt.Errorf("montant %q illisible : %w", v, err)
+			return 0, fmt.Errorf("montant %q illisible\u202f: %w", v, err)
 		}
 	}
 	return units*100 + frac, nil
@@ -216,12 +216,12 @@ func cents(v string) (int64, error) {
 // maximum en euros sont exigés ici : Browse refuse une recherche sans mots-clés.
 func searchParams(c contract.Criteria) (url.Values, error) {
 	if strings.TrimSpace(c.Query) == "" {
-		return nil, fmt.Errorf("%w : champ query vide, eBay exige des mots-clés", errBadInput)
+		return nil, fmt.Errorf("%w\u202f: champ query vide, eBay exige des mots-clés", errBadInput)
 	}
 	filters := []string{"deliveryCountry:" + shipTo(c), "conditionIds:{" + strings.Join(conditionIDs(c.Conditions), "|") + "}"}
 	if m := c.MaxPrice; m != nil {
 		if m.Currency != "EUR" {
-			return nil, fmt.Errorf("%w : champ max_price en %s, seul EUR est accepté", errBadInput, m.Currency)
+			return nil, fmt.Errorf("%w\u202f: champ max_price en %s, seul EUR est accepté", errBadInput, m.Currency)
 		}
 		filters = append(filters, fmt.Sprintf("price:[..%d.%02d],priceCurrency:EUR", m.Amount/100, m.Amount%100))
 	}
