@@ -1,0 +1,427 @@
+// Package contract décrit le contrat v1 des connecteurs : les messages échangés sur stdin et
+// stdout, et les règles qui décident si ce qu'un connecteur écrit est accepté. La sortie d'un
+// connecteur est une entrée non fiable : elle ne sort de ce paquet que validée.
+package contract
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Version est la version du contrat que parle ce cœur. Une version mineure n'ajoute que des
+// champs facultatifs ; un changement incompatible ouvre une nouvelle majeure et un nouveau
+// document.
+const Version = "1.0"
+
+// Major est la seule version majeure acceptée chez un connecteur.
+const Major = 1
+
+// Codes de sortie d'un connecteur.
+const (
+	ExitOK            = 0
+	ExitError         = 1
+	ExitBadInput      = 2
+	ExitNotFound      = 3 // seul code qui dit qu'une annonce a disparu
+	ExitRateLimited   = 4
+	ExitNotConfigured = 5
+)
+
+// Bornes des champs. Les relever ne casse aucun connecteur : une version mineure suffit.
+const (
+	MaxIDBytes    = 256
+	MaxTitleRunes = 500
+	MaxTextRunes  = 500
+	MaxURLBytes   = 2048
+	MaxAmount     = 1_000_000_000 // en centimes, soit 10 millions dans la devise
+	MaxCapacityGB = 1_000_000
+	MaxQueryRunes = 200
+	MaxLimit      = 1000
+)
+
+// Condition est l'état d'un disque tel que la boutique le déclare.
+type Condition string
+
+const (
+	ConditionNew         Condition = "new"
+	ConditionRefurbished Condition = "refurbished"
+	ConditionUsed        Condition = "used"
+	ConditionUnknown     Condition = "unknown"
+)
+
+// Money est un montant entier en centimes avec sa devise ISO 4217 : jamais de flottant sur l'argent.
+type Money struct {
+	Amount   int64  `json:"amount"`
+	Currency string `json:"currency"`
+}
+
+// Seller décrit le vendeur d'une annonce.
+type Seller struct {
+	Name            string   `json:"name"`
+	FeedbackPercent *float64 `json:"feedback_percent,omitempty"`
+	FeedbackCount   *int64   `json:"feedback_count,omitempty"`
+}
+
+// Listing est une annonce, une par ligne sur stdout.
+type Listing struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	URL   string `json:"url"`
+	Price Money  `json:"price"`
+	// Shipping à nil veut dire livraison inconnue vers le pays demandé, distincte de 0 (gratuite).
+	Shipping      *Money    `json:"shipping"`
+	Condition     Condition `json:"condition"`
+	ConditionText string    `json:"condition_text,omitempty"`
+	Seller        *Seller   `json:"seller,omitempty"`
+	Availability  string    `json:"availability,omitempty"`
+	BuyingFormat  string    `json:"buying_format,omitempty"`
+	CapacityGB    int64     `json:"capacity_gb,omitempty"`
+	FormFactor    string    `json:"form_factor,omitempty"`
+	Interface     string    `json:"interface,omitempty"`
+	Brand         string    `json:"brand,omitempty"`
+	Model         string    `json:"model,omitempty"`
+	ItemCountry   string    `json:"item_country,omitempty"`
+	EndsAt        string    `json:"ends_at,omitempty"`
+}
+
+// Criteria sont les critères d'une recherche, envoyés en un objet JSON sur stdin. Tous sont
+// facultatifs ; la valeur zéro veut dire absent.
+type Criteria struct {
+	Query         string      `json:"query,omitempty"`
+	CapacityGBMin int64       `json:"capacity_gb_min,omitempty"`
+	CapacityGBMax int64       `json:"capacity_gb_max,omitempty"`
+	FormFactor    string      `json:"form_factor,omitempty"`
+	Interface     string      `json:"interface,omitempty"`
+	Class         string      `json:"class,omitempty"`
+	Brands        []string    `json:"brands,omitempty"`
+	Conditions    []Condition `json:"conditions,omitempty"`
+	MaxPrice      *Money      `json:"max_price,omitempty"`
+	ShipTo        string      `json:"ship_to,omitempty"`
+	Limit         int         `json:"limit,omitempty"`
+}
+
+// GetRequest est envoyé sur stdin pour lire une annonce par son id.
+type GetRequest struct {
+	ID string `json:"id"`
+}
+
+// EnvVar est une variable d'environnement que le connecteur déclare. Le cœur ne transmet que
+// celles-là, en plus de ReservedEnv.
+type EnvVar struct {
+	Name     string `json:"name"`
+	Required bool   `json:"required"`
+}
+
+// Limits sont les limites de la boutique annoncées par le connecteur.
+type Limits struct {
+	RequestsPerDay int `json:"requests_per_day,omitempty"`
+	MaxResults     int `json:"max_results,omitempty"`
+}
+
+// Description est la réponse de `describe`.
+type Description struct {
+	Contract string   `json:"contract"`
+	Name     string   `json:"name"`
+	Version  string   `json:"version"`
+	Shop     string   `json:"shop"`
+	Criteria []string `json:"criteria"`
+	Env      []EnvVar `json:"env,omitempty"`
+	Limits   Limits   `json:"limits"`
+}
+
+// CriteriaKeys sont les clés de critères du contrat v1.
+var CriteriaKeys = []string{
+	"query", "capacity_gb_min", "capacity_gb_max", "form_factor", "interface", "class",
+	"brands", "conditions", "max_price", "ship_to", "limit",
+}
+
+// ReservedEnv sont les variables que le cœur transmet toujours : un connecteur ne les déclare pas.
+var ReservedEnv = []string{"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL"}
+
+var (
+	nameRe     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
+	envRe      = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,63}$`)
+	currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
+	countryRe  = regexp.MustCompile(`^[A-Z]{2}$`)
+	versionRe  = regexp.MustCompile(`^([0-9]+)\.[0-9]+$`)
+
+	listingConditions  = []Condition{ConditionNew, ConditionRefurbished, ConditionUsed, ConditionUnknown}
+	criteriaConditions = []Condition{ConditionNew, ConditionRefurbished, ConditionUsed}
+	availabilities     = []string{"in_stock", "limited", "out_of_stock", "unknown"}
+	buyingFormats      = []string{"fixed_price", "auction"}
+	formFactors        = []string{"3.5", "2.5"}
+	interfaces         = []string{"sata", "sas"}
+	classes            = []string{"nas", "enterprise", "desktop"}
+)
+
+// ValidName dit si un nom de connecteur respecte le format du contrat : minuscules, chiffres et
+// tirets, 40 caractères au plus, sans tiret en tête.
+func ValidName(name string) bool {
+	return nameRe.MatchString(name)
+}
+
+// CompatibleVersion accepte une version du contrat 1.x et refuse toute autre, en nommant la
+// version reçue et celle du cœur.
+func CompatibleVersion(v string) error {
+	m := versionRe.FindStringSubmatch(v)
+	if m == nil {
+		return fmt.Errorf("version du contrat %q illisible\u202f: ce cœur parle le contrat %s", v, Version)
+	}
+	if m[1] != strconv.Itoa(Major) {
+		return fmt.Errorf("version du contrat %q incompatible\u202f: ce cœur parle le contrat %s", v, Version)
+	}
+	return nil
+}
+
+// DecodeListing lit une ligne JSON et la valide. Les champs inconnus sont ignorés, car une
+// version mineure peut en ajouter ; un champ connu mal formé écarte la ligne entière.
+func DecodeListing(line []byte) (Listing, error) {
+	var l Listing
+	if err := decode(line, &l); err != nil {
+		return Listing{}, err
+	}
+	if err := l.Validate(); err != nil {
+		return Listing{}, err
+	}
+	return l, nil
+}
+
+// DecodeDescription lit la réponse de `describe` et la valide.
+func DecodeDescription(raw []byte) (Description, error) {
+	var d Description
+	if err := decode(raw, &d); err != nil {
+		return Description{}, err
+	}
+	if err := d.Validate(); err != nil {
+		return Description{}, err
+	}
+	return d, nil
+}
+
+func decode(raw []byte, v any) error {
+	// encoding/json remplace l'UTF-8 invalide par U+FFFD sans erreur, ce qui passerait la liste
+	// blanche : il faut le refuser avant.
+	if !utf8.Valid(raw) {
+		return errors.New("UTF-8 invalide")
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		return fmt.Errorf("JSON invalide\u202f: %w", err)
+	}
+	return nil
+}
+
+// Validate applique les règles du contrat v1 à une annonce.
+func (l Listing) Validate() error {
+	if len(l.ID) > MaxIDBytes {
+		return fmt.Errorf("champ id\u202f: plus de %d octets", MaxIDBytes)
+	}
+	if err := checkText("id", l.ID, MaxIDBytes, true); err != nil {
+		return err
+	}
+	if err := checkText("title", l.Title, MaxTitleRunes, true); err != nil {
+		return err
+	}
+	if err := checkURL(l.URL); err != nil {
+		return err
+	}
+	if err := checkMoney("price", l.Price, 1); err != nil {
+		return err
+	}
+	if l.Shipping != nil {
+		if err := checkMoney("shipping", *l.Shipping, 0); err != nil {
+			return err
+		}
+	}
+	if !slices.Contains(listingConditions, l.Condition) {
+		return fmt.Errorf("champ condition\u202f: %q hors de %v", l.Condition, listingConditions)
+	}
+	if s := l.Seller; s != nil {
+		if err := checkText("seller.name", s.Name, MaxTextRunes, true); err != nil {
+			return err
+		}
+		if p := s.FeedbackPercent; p != nil && (*p < 0 || *p > 100) {
+			return fmt.Errorf("champ seller.feedback_percent\u202f: %v hors de 0 à 100", *p)
+		}
+		if c := s.FeedbackCount; c != nil && *c < 0 {
+			return fmt.Errorf("champ seller.feedback_count\u202f: %d négatif", *c)
+		}
+	}
+	if err := checkEnum("availability", l.Availability, availabilities); err != nil {
+		return err
+	}
+	if err := checkEnum("buying_format", l.BuyingFormat, buyingFormats); err != nil {
+		return err
+	}
+	if l.CapacityGB < 0 || l.CapacityGB > MaxCapacityGB {
+		return fmt.Errorf("champ capacity_gb\u202f: %d hors de 1 à %d", l.CapacityGB, MaxCapacityGB)
+	}
+	if err := checkEnum("form_factor", l.FormFactor, formFactors); err != nil {
+		return err
+	}
+	if err := checkEnum("interface", l.Interface, interfaces); err != nil {
+		return err
+	}
+	for _, f := range []struct{ name, value string }{
+		{"condition_text", l.ConditionText}, {"brand", l.Brand}, {"model", l.Model},
+	} {
+		if err := checkText(f.name, f.value, MaxTextRunes, false); err != nil {
+			return err
+		}
+	}
+	if l.ItemCountry != "" && !countryRe.MatchString(l.ItemCountry) {
+		return fmt.Errorf("champ item_country\u202f: %q n'est pas un code pays ISO 3166 (FR, DE)", l.ItemCountry)
+	}
+	if l.EndsAt != "" {
+		if _, err := time.Parse(time.RFC3339, l.EndsAt); err != nil {
+			return fmt.Errorf("champ ends_at\u202f: %q n'est pas une date RFC 3339", l.EndsAt)
+		}
+	}
+	return nil
+}
+
+// Validate applique les règles du contrat v1 à la réponse de `describe`.
+func (d Description) Validate() error {
+	if err := CompatibleVersion(d.Contract); err != nil {
+		return fmt.Errorf("champ contract\u202f: %w", err)
+	}
+	if !ValidName(d.Name) {
+		return fmt.Errorf("champ name\u202f: %q invalide (minuscules, chiffres et tirets, 40 au plus)", d.Name)
+	}
+	if err := checkText("version", d.Version, MaxTextRunes, true); err != nil {
+		return err
+	}
+	if err := checkText("shop", d.Shop, MaxTextRunes, true); err != nil {
+		return err
+	}
+	for _, k := range d.Criteria {
+		if !slices.Contains(CriteriaKeys, k) {
+			return fmt.Errorf("champ criteria\u202f: clé %q inconnue du contrat %s", k, Version)
+		}
+	}
+	for _, e := range d.Env {
+		if !envRe.MatchString(e.Name) {
+			return fmt.Errorf("champ env\u202f: nom %q invalide (A-Z, 0-9 et _, une lettre en tête)", e.Name)
+		}
+		if slices.Contains(ReservedEnv, e.Name) {
+			return fmt.Errorf("champ env\u202f: %s est toujours transmise, elle ne se déclare pas", e.Name)
+		}
+	}
+	if d.Limits.RequestsPerDay < 0 || d.Limits.MaxResults < 0 {
+		return errors.New("champ limits\u202f: valeur négative")
+	}
+	return nil
+}
+
+// RequiresKey dit si le connecteur exige au moins une variable d'environnement.
+func (d Description) RequiresKey() bool {
+	return slices.ContainsFunc(d.Env, func(e EnvVar) bool { return e.Required })
+}
+
+// Validate vérifie des critères avant de lancer un connecteur.
+func (c Criteria) Validate() error {
+	if err := checkText("query", c.Query, MaxQueryRunes, false); err != nil {
+		return err
+	}
+	if c.Limit < 0 || c.Limit > MaxLimit {
+		return fmt.Errorf("critère limit\u202f: %d hors de 1 à %d", c.Limit, MaxLimit)
+	}
+	for _, f := range []struct {
+		name  string
+		value int64
+	}{{"capacity_gb_min", c.CapacityGBMin}, {"capacity_gb_max", c.CapacityGBMax}} {
+		if f.value < 0 || f.value > MaxCapacityGB {
+			return fmt.Errorf("critère %s\u202f: %d hors de 1 à %d", f.name, f.value, MaxCapacityGB)
+		}
+	}
+	if c.CapacityGBMax > 0 && c.CapacityGBMin > c.CapacityGBMax {
+		return fmt.Errorf("critère capacity_gb_min\u202f: %d au-dessus de capacity_gb_max (%d)", c.CapacityGBMin, c.CapacityGBMax)
+	}
+	if err := checkEnum("form_factor", c.FormFactor, formFactors); err != nil {
+		return err
+	}
+	if err := checkEnum("interface", c.Interface, interfaces); err != nil {
+		return err
+	}
+	if err := checkEnum("class", c.Class, classes); err != nil {
+		return err
+	}
+	for _, b := range c.Brands {
+		if err := checkText("brands", b, MaxTextRunes, true); err != nil {
+			return err
+		}
+	}
+	for _, cond := range c.Conditions {
+		if !slices.Contains(criteriaConditions, cond) {
+			return fmt.Errorf("critère conditions\u202f: %q hors de %v", cond, criteriaConditions)
+		}
+	}
+	if c.MaxPrice != nil {
+		if err := checkMoney("max_price", *c.MaxPrice, 1); err != nil {
+			return err
+		}
+	}
+	if c.ShipTo != "" && !countryRe.MatchString(c.ShipTo) {
+		return fmt.Errorf("critère ship_to\u202f: %q n'est pas un code pays ISO 3166 (FR, DE)", c.ShipTo)
+	}
+	return nil
+}
+
+// checkText applique la règle de texte du contrat. C'est une liste blanche : seuls les
+// caractères visibles (lettres, marques, chiffres, ponctuation, symboles) et les espaces Zs
+// passent. Une liste noire laisserait passer un jour un caractère invisible qui trompe
+// l'affichage : largeur nulle, séparateur de ligne, usage privé, non-caractère.
+func checkText(field, v string, maxRunes int, required bool) error {
+	if required && v == "" {
+		return fmt.Errorf("champ %s\u202f: vide", field)
+	}
+	if !utf8.ValidString(v) {
+		return fmt.Errorf("champ %s\u202f: UTF-8 invalide", field)
+	}
+	if n := utf8.RuneCountInString(v); n > maxRunes {
+		return fmt.Errorf("champ %s\u202f: %d caractères, %d au plus", field, n, maxRunes)
+	}
+	for _, r := range v {
+		if !unicode.IsGraphic(r) {
+			return fmt.Errorf("champ %s\u202f: caractère U+%04X refusé", field, r)
+		}
+	}
+	return nil
+}
+
+func checkURL(raw string) error {
+	if len(raw) > MaxURLBytes {
+		return fmt.Errorf("champ url\u202f: plus de %d octets", MaxURLBytes)
+	}
+	if err := checkText("url", raw, MaxURLBytes, true); err != nil {
+		return err
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return fmt.Errorf("champ url\u202f: %q n'est pas une adresse https absolue", raw)
+	}
+	return nil
+}
+
+func checkMoney(field string, m Money, min int64) error {
+	if m.Amount < min || m.Amount > MaxAmount {
+		return fmt.Errorf("champ %s.amount\u202f: %d hors de %d à %d centimes", field, m.Amount, min, MaxAmount)
+	}
+	if !currencyRe.MatchString(m.Currency) {
+		return fmt.Errorf("champ %s.currency\u202f: %q n'est pas un code ISO 4217 (EUR)", field, m.Currency)
+	}
+	return nil
+}
+
+func checkEnum(field, v string, allowed []string) error {
+	if v != "" && !slices.Contains(allowed, v) {
+		return fmt.Errorf("champ %s\u202f: %q hors de %v", field, v, allowed)
+	}
+	return nil
+}

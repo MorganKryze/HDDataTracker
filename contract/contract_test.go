@@ -1,0 +1,237 @@
+package contract
+
+import (
+	"strings"
+	"testing"
+)
+
+// minimalLine ne porte que les champs obligatoires d'une annonce.
+const minimalLine = `{"id":"v1|123456789|0","title":"WD Red Plus 12 To","url":"https://shop.example/itm/123456789","price":{"amount":18990,"currency":"EUR"},"condition":"new"}`
+
+// fullLine porte tous les champs du contrat, plus un champ qu'une version mineure future
+// pourrait ajouter.
+const fullLine = `{"id":"a-1","title":"Seagate IronWolf 8 To","url":"https://shop.example/a-1","price":{"amount":15900,"currency":"EUR"},"shipping":{"amount":0,"currency":"EUR"},"condition":"used","condition_text":"Occasion, SMART fourni","seller":{"name":"vendeur","feedback_percent":99.5,"feedback_count":1200},"availability":"in_stock","buying_format":"fixed_price","capacity_gb":8000,"form_factor":"3.5","interface":"sata","brand":"Seagate","model":"ST8000VN004","item_country":"DE","ends_at":"2026-12-31T10:00:00Z","future_field":{"x":1}}`
+
+// withField ajoute un champ facultatif à la ligne minimale.
+func withField(field string) string {
+	return strings.Replace(minimalLine, `"condition":"new"`, `"condition":"new",`+field, 1)
+}
+
+// withTitle remplace le titre de la ligne minimale par un texte JSON brut.
+func withTitle(title string) string {
+	return strings.Replace(minimalLine, `WD Red Plus 12 To`, title, 1)
+}
+
+func TestDecodeListingAcceptsMinimalAndFullLines(t *testing.T) {
+	l, err := DecodeListing([]byte(minimalLine))
+	if err != nil {
+		t.Fatalf("ligne minimale refusée : %v", err)
+	}
+	if l.ID != "v1|123456789|0" || l.Price.Amount != 18990 || l.Condition != ConditionNew {
+		t.Fatalf("ligne minimale mal lue : %+v", l)
+	}
+
+	l, err = DecodeListing([]byte(fullLine))
+	if err != nil {
+		t.Fatalf("ligne complète refusée : %v", err)
+	}
+	if l.Shipping == nil || l.Shipping.Amount != 0 {
+		t.Fatalf("livraison gratuite mal lue : %+v", l.Shipping)
+	}
+	if l.Seller == nil || l.Seller.FeedbackPercent == nil || *l.Seller.FeedbackPercent != 99.5 {
+		t.Fatalf("vendeur mal lu : %+v", l.Seller)
+	}
+	if l.CapacityGB != 8000 || l.EndsAt != "2026-12-31T10:00:00Z" || l.ItemCountry != "DE" {
+		t.Fatalf("indices structurés mal lus : %+v", l)
+	}
+
+	l, err = DecodeListing([]byte(withField(`"shipping":null`)))
+	if err != nil {
+		t.Fatalf("livraison null refusée : %v", err)
+	}
+	if l.Shipping != nil {
+		t.Fatalf("livraison null lue comme connue : %+v", l.Shipping)
+	}
+
+	l, err = DecodeListing([]byte(withTitle(`WD\u00a0Red 12\u202fTo`)))
+	if err != nil {
+		t.Fatalf("titre avec espaces insécables refusé : %v", err)
+	}
+	if l.Title != "WD\u00a0Red 12\u202fTo" {
+		t.Fatalf("titre mal lu : %q", l.Title)
+	}
+}
+
+func TestDecodeListingRejectsBrokenLines(t *testing.T) {
+	cases := []struct {
+		name string
+		line string
+	}{
+		{"json cassé", `{"id":`},
+		{"tableau", `[1,2]`},
+		{"id manquant", strings.Replace(minimalLine, `"id":"v1|123456789|0",`, ``, 1)},
+		{"id de 257 octets", strings.Replace(minimalLine, `v1|123456789|0`, strings.Repeat("x", 257), 1)},
+		{"titre vide", withTitle(``)},
+		{"contrôle Cc", withTitle(`WD\u0007Red`)},
+		{"bidi Cf", withTitle(`WD\u202eRed`)},
+		{"largeur nulle Cf", withTitle(`WD\u200bRed`)},
+		{"trait d'union conditionnel Cf", withTitle(`WD\u00adRed`)},
+		{"séparateur de ligne Zl", withTitle(`WD\u2028Red`)},
+		{"séparateur de paragraphe Zp", withTitle(`WD\u2029Red`)},
+		{"usage privé Co", withTitle(`WD\ue000Red`)},
+		{"non-caractère U+FDD0", withTitle(`WD\ufdd0Red`)},
+		{"non-caractère U+FFFF", withTitle(`WD\uffffRed`)},
+		{"tabulation", withTitle(`WD\tRed`)},
+		{"vendeur avec largeur nulle", withField(`"seller":{"name":"ven\u200ddeur"}`)},
+		{"url javascript", strings.Replace(minimalLine, `https://shop.example/itm/123456789`, `javascript:alert(1)`, 1)},
+		{"url http", strings.Replace(minimalLine, `https://`, `http://`, 1)},
+		{"url relative", strings.Replace(minimalLine, `https://shop.example/itm/123456789`, `/itm/123456789`, 1)},
+		{"prix nul", strings.Replace(minimalLine, `"amount":18990`, `"amount":0`, 1)},
+		{"prix négatif", strings.Replace(minimalLine, `"amount":18990`, `"amount":-18990`, 1)},
+		{"prix décimal", strings.Replace(minimalLine, `"amount":18990`, `"amount":189.90`, 1)},
+		{"prix au-dessus de 10^9", strings.Replace(minimalLine, `"amount":18990`, `"amount":1000000001`, 1)},
+		{"devise en minuscules", strings.Replace(minimalLine, `"EUR"`, `"eur"`, 1)},
+		{"livraison négative", withField(`"shipping":{"amount":-1,"currency":"EUR"}`)},
+		{"état mint", strings.Replace(minimalLine, `"condition":"new"`, `"condition":"mint"`, 1)},
+		{"état absent", strings.Replace(minimalLine, `,"condition":"new"`, ``, 1)},
+		{"capacité négative", withField(`"capacity_gb":-1`)},
+		{"format 5.25", withField(`"form_factor":"5.25"`)},
+		{"disponibilité inconnue", withField(`"availability":"maybe"`)},
+		{"ends_at non RFC 3339", withField(`"ends_at":"31/12/2026"`)},
+		{"note vendeur 101", withField(`"seller":{"name":"vendeur","feedback_percent":101}`)},
+		// L'octet invalide est la seule faute de la ligne : sans le contrôle UTF-8, encoding/json
+		// le remplacerait par U+FFFD et la ligne passerait.
+		{"octet 0xff dans le titre", withTitle("WD\xffRed")},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if l, err := DecodeListing([]byte(c.line)); err == nil {
+				t.Errorf("ligne acceptée à tort : %+v", l)
+			}
+		})
+	}
+}
+
+func TestListingValidateRejectsInvalidUTF8(t *testing.T) {
+	l, err := DecodeListing([]byte(minimalLine))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.Title = "WD\xffRed"
+	if err := l.Validate(); err == nil {
+		t.Error("titre en UTF-8 invalide accepté")
+	}
+}
+
+func TestDecodeDescription(t *testing.T) {
+	valid := `{"contract":"1.0","name":"template-go","version":"0.1.0","shop":"Boutique exemple","criteria":["query","limit"],"env":[{"name":"SHOP_API_KEY","required":true}],"limits":{"requests_per_day":5000,"max_results":1000},"future_field":true}`
+	d, err := DecodeDescription([]byte(valid))
+	if err != nil {
+		t.Fatalf("description valide refusée : %v", err)
+	}
+	if d.Name != "template-go" || len(d.Env) != 1 || d.Env[0].Name != "SHOP_API_KEY" || d.Limits.RequestsPerDay != 5000 {
+		t.Fatalf("description mal lue : %+v", d)
+	}
+	if !d.RequiresKey() {
+		t.Error("variable requise non vue")
+	}
+	d.Env[0].Required = false
+	if d.RequiresKey() {
+		t.Error("variable facultative vue comme requise")
+	}
+
+	cases := []struct {
+		name  string
+		raw   string
+		field string // le message doit nommer le champ fautif
+	}{
+		{"contrat 2.0", strings.Replace(valid, `"1.0"`, `"2.0"`, 1), "contract"},
+		{"version illisible", strings.Replace(valid, `"1.0"`, `"un"`, 1), "contract"},
+		{"nom avec majuscules", strings.Replace(valid, `template-go`, `Template-Go`, 1), "name"},
+		{"critère inconnu", strings.Replace(valid, `"limit"]`, `"colour"]`, 1), "criteria"},
+		{"variable shop-key", strings.Replace(valid, `SHOP_API_KEY`, `shop-key`, 1), "env"},
+		{"variable réservée PATH", strings.Replace(valid, `SHOP_API_KEY`, `PATH`, 1), "env"},
+		{"limite négative", strings.Replace(valid, `5000`, `-1`, 1), "limits"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := DecodeDescription([]byte(c.raw))
+			if err == nil {
+				t.Fatal("description acceptée à tort")
+			}
+			if !strings.Contains(err.Error(), c.field) {
+				t.Errorf("le message ne nomme pas le champ %s : %v", c.field, err)
+			}
+		})
+	}
+}
+
+func TestCompatibleVersion(t *testing.T) {
+	for _, v := range []string{"1.0", "1.3"} {
+		if err := CompatibleVersion(v); err != nil {
+			t.Errorf("%q refusée : %v", v, err)
+		}
+	}
+	for _, v := range []string{"", "2.0", "0.9", "1", "1.x", "v1.0"} {
+		err := CompatibleVersion(v)
+		if err == nil {
+			t.Errorf("%q acceptée à tort", v)
+			continue
+		}
+		// Le message nomme la version du connecteur et celle du cœur.
+		if !strings.Contains(err.Error(), `"`+v+`"`) || !strings.Contains(err.Error(), Version) {
+			t.Errorf("%q : message sans les deux versions : %v", v, err)
+		}
+	}
+}
+
+func TestValidName(t *testing.T) {
+	for _, n := range []string{"ebay", "template-go", "0shop", strings.Repeat("a", 40)} {
+		if !ValidName(n) {
+			t.Errorf("%q refusé", n)
+		}
+	}
+	for _, n := range []string{"", "-shop", "Shop", "shop_go", "shop go", strings.Repeat("a", 41)} {
+		if ValidName(n) {
+			t.Errorf("%q accepté à tort", n)
+		}
+	}
+}
+
+func TestCriteriaValidate(t *testing.T) {
+	valid := Criteria{
+		Query: "12TB NAS", CapacityGBMin: 8000, CapacityGBMax: 16000, FormFactor: "3.5",
+		Interface: "sata", Class: "nas", Brands: []string{"Seagate"},
+		Conditions: []Condition{ConditionNew, ConditionUsed}, MaxPrice: &Money{Amount: 30000, Currency: "EUR"},
+		ShipTo: "FR", Limit: 1000,
+	}
+	if err := valid.Validate(); err != nil {
+		t.Fatalf("critères valides refusés : %v", err)
+	}
+	if err := (Criteria{}).Validate(); err != nil {
+		t.Fatalf("critères vides refusés : %v", err)
+	}
+
+	cases := []struct {
+		name string
+		c    Criteria
+	}{
+		{"limit 1001", Criteria{Limit: 1001}},
+		{"limit -1", Criteria{Limit: -1}},
+		{"capacité min au-dessus de la max", Criteria{CapacityGBMin: 12000, CapacityGBMax: 8000}},
+		{"format inconnu", Criteria{FormFactor: "5.25"}},
+		{"interface inconnue", Criteria{Interface: "ide"}},
+		{"classe inconnue", Criteria{Class: "gaming"}},
+		{"état mint", Criteria{Conditions: []Condition{"mint"}}},
+		{"ship_to France", Criteria{ShipTo: "France"}},
+		{"devise euro", Criteria{MaxPrice: &Money{Amount: 30000, Currency: "euro"}}},
+		{"query de 201 caractères", Criteria{Query: strings.Repeat("é", 201)}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if err := c.c.Validate(); err == nil {
+				t.Errorf("critères acceptés à tort : %+v", c.c)
+			}
+		})
+	}
+}
