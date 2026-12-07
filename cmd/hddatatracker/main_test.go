@@ -164,7 +164,7 @@ func waitPID(t *testing.T, file string) int {
 // Le connecteur tourne dans son propre groupe de processus : le signal reçu par la CLI doit
 // l'arrêter, sinon il survit orphelin et sans délai.
 func TestSignalStopsConnector(t *testing.T) {
-	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
+	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
 		t.Run(sig.String(), func(t *testing.T) {
 			dir := t.TempDir()
 			pidFile := filepath.Join(dir, "pid")

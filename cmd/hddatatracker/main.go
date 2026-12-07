@@ -30,9 +30,9 @@ func main() {
 }
 
 func execute(args []string, stdout, stderr io.Writer) int {
-	// Le connecteur tourne dans son propre groupe de processus et ne reçoit pas Ctrl-C du
-	// terminal : le contexte annulé l'arrête.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// Le connecteur tourne dans son propre groupe de processus et ne reçoit pas les signaux du
+	// terminal (Ctrl-C, Ctrl-\, fermeture, session SSH perdue) : le contexte annulé l'arrête.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
 	defer stop()
 
 	root := &cobra.Command{
