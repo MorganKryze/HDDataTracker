@@ -535,6 +535,28 @@ func failures() []failure {
 		{"jeton refusé 401", tokenOnly("token_invalid_client.json", http.StatusUnauthorized), contract.ExitNotConfigured, "credentials", noSearch},
 		{"jeton refusé 400", tokenOnly("token_invalid_client.json", http.StatusBadRequest), contract.ExitNotConfigured, "credentials", noSearch},
 		{"jeton 500", tokenOnly("error_500.json", http.StatusInternalServerError), contract.ExitError, "500", noSearch},
+		{"token 429", tokenOnly("error_429.json", http.StatusTooManyRequests), contract.ExitRateLimited, "429", func(t *testing.T, f *fake) {
+			noSearch(t, f)
+			if n := f.count("/token"); n != 1 {
+				t.Errorf("%d token requests after a 429, expected 1 with no retry", n)
+			}
+		}},
+		{"token without access_token", func(t *testing.T) map[string]http.HandlerFunc {
+			return map[string]http.HandlerFunc{
+				"/token": func(w http.ResponseWriter, _ *http.Request) {
+					_, _ = w.Write([]byte(`{"expires_in":7200,"token_type":"Application Access Token"}`))
+				},
+				"/item_summary/search": serveFile(t, "search.json", http.StatusOK),
+			}
+		}, contract.ExitError, "access_token", noSearch},
+		{"token 302", func(t *testing.T) map[string]http.HandlerFunc {
+			return map[string]http.HandlerFunc{
+				"/token": func(w http.ResponseWriter, r *http.Request) {
+					http.Redirect(w, r, "/item_summary/search", http.StatusFound)
+				},
+				"/item_summary/search": serveFile(t, "search.json", http.StatusOK),
+			}
+		}, contract.ExitError, "302", noSearch},
 		{"recherche 429", withToken(func(t *testing.T) http.HandlerFunc {
 			return serveFile(t, "error_429.json", http.StatusTooManyRequests)
 		}), contract.ExitRateLimited, "429", func(t *testing.T, f *fake) {
