@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -259,7 +261,8 @@ func goBuild(t *testing.T, dir, out string, args ...string) string {
 }
 
 // TestDemoBuild refait make ebay-demo : le connecteur construit avec le tag ebaydemo, vérifié
-// par la CLI contre le faux eBay, doit être conforme ; il refuse toute autre adresse.
+// par la CLI contre le faux eBay, doit être conforme sans aucun identifiant dans
+// l'environnement ; il refuse toute autre adresse.
 func TestDemoBuild(t *testing.T) {
 	dir := t.TempDir()
 	core := goBuild(t, dir, "hddatatracker", "github.com/MorganKryze/HDDataTracker/cmd/hddatatracker")
@@ -268,7 +271,7 @@ func TestDemoBuild(t *testing.T) {
 
 	t.Run("conforme", func(t *testing.T) {
 		cmd := exec.Command(fake, core, "connector", "check", demo)
-		cmd.Env = demoEnv("EBAY_CLIENT_ID=demo", "EBAY_CLIENT_SECRET=demo")
+		cmd.Env = demoEnv()
 		out, err := cmd.CombinedOutput()
 		// « : non conforme » ne passe pas : le verdict attendu suit directement les deux-points.
 		if err != nil || !strings.Contains(string(out), ": conforme au contrat") {
@@ -283,7 +286,7 @@ func TestDemoBuild(t *testing.T) {
 			"http://user@127.0.0.1:8080", "http://127.0.0.1:8080@example.com", "http://127.0.0.10:8080",
 		} {
 			cmd := exec.Command(demo, "search")
-			cmd.Env = demoEnv("EBAY_CLIENT_ID=demo", "EBAY_CLIENT_SECRET=demo", "EBAY_DEMO_BASE_URL="+base)
+			cmd.Env = demoEnv("EBAY_DEMO_BASE_URL=" + base)
 			cmd.Stdin = strings.NewReader(`{"query":"NAS"}`)
 			var errOut bytes.Buffer
 			cmd.Stderr = &errOut
@@ -295,6 +298,67 @@ func TestDemoBuild(t *testing.T) {
 			if !strings.Contains(errOut.String(), "EBAY_DEMO_BASE_URL") {
 				t.Errorf("%q : stderr %q ne nomme pas la variable", base, errOut.String())
 			}
+		}
+	})
+	t.Run("describe sans identifiants", func(t *testing.T) {
+		cmd := exec.Command(demo, "describe")
+		cmd.Env = demoEnv()
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("describe : %v", err)
+		}
+		var d struct {
+			Env []struct {
+				Name string `json:"name"`
+			} `json:"env"`
+		}
+		if err := json.Unmarshal(out, &d); err != nil {
+			t.Fatalf("describe illisible : %v\n%s", err, out)
+		}
+		var names []string
+		for _, e := range d.Env {
+			names = append(names, e.Name)
+		}
+		// Une variable déclarée serait transmise par le cœur : la clé partirait vers le faux eBay.
+		if !slices.Equal(names, []string{"EBAY_DEMO_BASE_URL"}) {
+			t.Errorf("describe déclare %v, attendu EBAY_DEMO_BASE_URL seulement", names)
+		}
+	})
+
+	t.Run("clé de l'environnement jamais envoyée", func(t *testing.T) {
+		const id, secret = "valeur-temoin-id", "valeur-temoin-secret"
+		var mu sync.Mutex
+		var sent []string
+		handler := newHandler()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			sent = append(sent, r.Header.Get("Authorization"))
+			mu.Unlock()
+			handler.ServeHTTP(w, r)
+		}))
+		defer srv.Close()
+
+		cmd := exec.Command(demo, "search")
+		cmd.Env = demoEnv("EBAY_CLIENT_ID="+id, "EBAY_CLIENT_SECRET="+secret, "EBAY_DEMO_BASE_URL="+srv.URL)
+		cmd.Stdin = strings.NewReader(`{"query":"NAS","limit":1}`)
+		var out, errOut bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &out, &errOut
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("search : %v ; stderr %q", err, errOut.String())
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if len(sent) == 0 {
+			t.Fatal("aucun appel reçu par le faux eBay")
+		}
+		leaked := base64.StdEncoding.EncodeToString([]byte(id + ":" + secret))
+		for _, auth := range sent {
+			if strings.Contains(auth, leaked) || strings.Contains(auth, id) {
+				t.Errorf("le faux eBay a reçu la clé de l'environnement : %q", auth)
+			}
+		}
+		if strings.Contains(out.String()+errOut.String(), "valeur-temoin") {
+			t.Errorf("la clé apparaît dans la sortie : stdout %q, stderr %q", out.String(), errOut.String())
 		}
 	})
 }

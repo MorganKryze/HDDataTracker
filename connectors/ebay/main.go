@@ -108,10 +108,7 @@ func describe(stdout io.Writer) error {
 		Version:  version,
 		Shop:     shop,
 		Criteria: []string{"query", "conditions", "max_price", "ship_to", "limit"},
-		Env: append([]contract.EnvVar{
-			{Name: envClientID, Required: true},
-			{Name: envClientSecret, Required: true},
-		}, buildEnv...),
+		Env:      buildEnv,
 		// Quota Browse par défaut d'un compte eBay.
 		Limits: contract.Limits{RequestsPerDay: 5000, MaxResults: contract.MaxLimit},
 	})
