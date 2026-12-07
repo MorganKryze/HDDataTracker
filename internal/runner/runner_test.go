@@ -163,6 +163,25 @@ func TestSearchRejectsOversizedLine(t *testing.T) {
 	}
 }
 
+func TestSearchLineLimitIsExact(t *testing.T) {
+	lim := testLimits()
+	// Des espaces après l'accolade ouvrante amènent chaque annonce à la taille voulue, saut de
+	// ligne non compris.
+	pad := func(line string, size int) string { return "{" + strings.Repeat(" ", size-len(line)) + line[1:] }
+	atLimit, overLimit := pad(line1, lim.MaxLineBytes), pad(line2, lim.MaxLineBytes+1)
+	c := fake(t, `printf '%s\n' '`+atLimit+`' '`+overLimit+`'`)
+	res, err := Search(context.Background(), c, contract.Criteria{}, lim)
+	if err != nil {
+		t.Fatalf("recherche en échec : %v", err)
+	}
+	if len(res.Listings) != 1 || res.Listings[0].ID != "a-1" {
+		t.Fatalf("annonces gardées : %v, attendu a-1 seule (ligne de %d octets)", ids(res.Listings), lim.MaxLineBytes)
+	}
+	if len(res.Rejected) != 1 || res.Rejected[0].Line != 2 {
+		t.Fatalf("ligne de %d octets non écartée : %+v", lim.MaxLineBytes+1, res.Rejected)
+	}
+}
+
 func TestSearchStopsEndlessOutput(t *testing.T) {
 	c := fake(t, `echo "$L1"; while :; do echo "$L2"; done`)
 	start := time.Now()
