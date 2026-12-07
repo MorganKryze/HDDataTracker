@@ -1,6 +1,6 @@
-// Commande template-go est un connecteur d'exemple qui respecte le contrat v1 sans réseau ni clé.
-// Il sert de point de départ : copier le dossier, remplacer les annonces en dur par l'appel à la
-// vraie boutique, garder le reste.
+// Command template-go is a sample connector that follows the v1 contract without network or key.
+// It is a starting point: copy the folder, replace the hard-coded listings with the call to the
+// real shop, keep the rest.
 package main
 
 import (
@@ -18,24 +18,24 @@ import (
 const (
 	name    = "template-go"
 	version = "0.1.0"
-	shop    = "Boutique d'exemple"
+	shop    = "Example shop"
 )
 
-// maxInput borne ce qui est lu sur stdin : des critères tiennent en quelques centaines d'octets.
+// maxInput bounds what is read on stdin: criteria fit in a few hundred bytes.
 const maxInput = 1 << 20
 
-// errBadInput marque une demande refusée, qui sort avec le code 2.
-var errBadInput = errors.New("demande refusée")
+// errBadInput marks a refused request, which exits with code 2.
+var errBadInput = errors.New("request refused")
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
-// run exécute l'opération args[0] et rend le code de sortie du contrat. Les erreurs vont sur
-// stderr, en français, sans jamais la valeur d'une variable d'environnement.
+// run executes the operation args[0] and returns the contract's exit code. Errors go to stderr,
+// never with the value of an environment variable.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintf(stderr, "usage : %s describe|search|get\n", name)
+		fmt.Fprintf(stderr, "usage: %s describe|search|get\n", name)
 		return contract.ExitBadInput
 	}
 	var err error
@@ -48,14 +48,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		var found bool
 		found, err = get(stdin, stdout)
 		if err == nil && !found {
-			fmt.Fprintf(stderr, "%s : annonce introuvable\n", name)
+			fmt.Fprintf(stderr, "%s: listing not found\n", name)
 			return contract.ExitNotFound
 		}
 	default:
-		err = fmt.Errorf("%w : opération inconnue « %s », attendu describe, search ou get", errBadInput, args[0])
+		err = fmt.Errorf("%w: unknown operation %q, expected describe, search or get", errBadInput, args[0])
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "%s : %v\n", name, err)
+		fmt.Fprintf(stderr, "%s: %v\n", name, err)
 		if errors.Is(err, errBadInput) {
 			return contract.ExitBadInput
 		}
@@ -71,7 +71,7 @@ func describe(stdout io.Writer) error {
 		Version:  version,
 		Shop:     shop,
 		Criteria: []string{"query", "capacity_gb_min", "capacity_gb_max", "conditions", "max_price", "limit"},
-		// Une vraie boutique déclare ici sa clé, par exemple {Name: "MA_BOUTIQUE_API_KEY", Required: true}.
+		// A real shop declares its key here, for example {Name: "MY_SHOP_API_KEY", Required: true}.
 		Limits: contract.Limits{MaxResults: contract.MaxLimit},
 	})
 }
@@ -82,10 +82,10 @@ func search(stdin io.Reader, stdout io.Writer) error {
 		return err
 	}
 	if err := c.Validate(); err != nil {
-		return fmt.Errorf("%w : %v", errBadInput, err)
+		return fmt.Errorf("%w: %v", errBadInput, err)
 	}
-	// C'est ici qu'un vrai connecteur appelle la boutique, en lui passant les critères qu'elle sait
-	// filtrer elle-même, puis pagine jusqu'à c.Limit. Le modèle filtre ses exemples en mémoire.
+	// This is where a real connector calls the shop, passing the criteria it can filter itself, then
+	// pages up to c.Limit. The template filters its samples in memory.
 	n := 0
 	for _, l := range samples() {
 		if c.Limit > 0 && n == c.Limit {
@@ -108,10 +108,10 @@ func get(stdin io.Reader, stdout io.Writer) (bool, error) {
 		return false, err
 	}
 	if req.ID == "" {
-		return false, fmt.Errorf("%w : champ id vide", errBadInput)
+		return false, fmt.Errorf("%w: field id: empty", errBadInput)
 	}
-	// C'est ici qu'un vrai connecteur lit l'annonce par son id. Il ne rend « introuvable » que si
-	// la boutique dit que l'annonce n'existe plus : une erreur réseau sort avec le code 1.
+	// This is where a real connector reads the listing by its id. It answers "not found" only if the
+	// shop says the listing no longer exists: a network error exits with code 1.
 	for _, l := range samples() {
 		if l.ID == req.ID {
 			return true, writeJSON(stdout, l)
@@ -120,7 +120,7 @@ func get(stdin io.Reader, stdout io.Writer) (bool, error) {
 	return false, nil
 }
 
-// matches applique les critères déclarés dans describe.
+// matches applies the criteria declared in describe.
 func matches(l contract.Listing, c contract.Criteria) bool {
 	title := strings.ToLower(l.Title)
 	for _, word := range strings.Fields(strings.ToLower(c.Query)) {
@@ -137,23 +137,23 @@ func matches(l contract.Listing, c contract.Criteria) bool {
 	if len(c.Conditions) > 0 && !slices.Contains(c.Conditions, l.Condition) {
 		return false
 	}
-	// Le prix maximum porte sur le prix seul, la livraison pouvant être inconnue ; une annonce dans
-	// une autre devise est écartée plutôt que convertie.
+	// The maximum price applies to the price alone, since shipping may be unknown; a listing in
+	// another currency is excluded rather than converted.
 	if m := c.MaxPrice; m != nil && (l.Price.Currency != m.Currency || l.Price.Amount > m.Amount) {
 		return false
 	}
 	return true
 }
 
-// samples rend les annonces d'exemple : montants en centimes, une livraison inconnue (nil), une
-// annonce d'occasion.
+// samples returns the sample listings: amounts in cents, one unknown shipping (nil), one used
+// drive.
 func samples() []contract.Listing {
 	free := &contract.Money{Amount: 0, Currency: "EUR"}
 	return []contract.Listing{
 		{
-			ID:           "exemple-1",
-			Title:        "Disque dur NAS Seagate IronWolf 8 To 3,5\" SATA",
-			URL:          "https://boutique.example/annonces/exemple-1",
+			ID:           "example-1",
+			Title:        "Seagate IronWolf 8TB NAS hard drive 3.5″ SATA",
+			URL:          "https://shop.example/listings/example-1",
 			Price:        contract.Money{Amount: 15900, Currency: "EUR"},
 			Shipping:     nil,
 			Condition:    contract.ConditionUsed,
@@ -167,9 +167,9 @@ func samples() []contract.Listing {
 			ItemCountry:  "FR",
 		},
 		{
-			ID:           "exemple-2",
-			Title:        "Disque dur NAS WD Red Plus 12 To 3,5\" SATA",
-			URL:          "https://boutique.example/annonces/exemple-2",
+			ID:           "example-2",
+			Title:        "WD Red Plus 12TB NAS hard drive 3.5″ SATA",
+			URL:          "https://shop.example/listings/example-2",
 			Price:        contract.Money{Amount: 23990, Currency: "EUR"},
 			Shipping:     free,
 			Condition:    contract.ConditionNew,
@@ -183,13 +183,13 @@ func samples() []contract.Listing {
 			ItemCountry:  "FR",
 		},
 		{
-			ID:            "exemple-3",
-			Title:         "Disque dur NAS Toshiba N300 16 To 3,5\" SATA reconditionné",
-			URL:           "https://boutique.example/annonces/exemple-3",
+			ID:            "example-3",
+			Title:         "Toshiba N300 16TB NAS hard drive 3.5″ SATA, refurbished",
+			URL:           "https://shop.example/listings/example-3",
 			Price:         contract.Money{Amount: 31990, Currency: "EUR"},
 			Shipping:      &contract.Money{Amount: 990, Currency: "EUR"},
 			Condition:     contract.ConditionRefurbished,
-			ConditionText: "Reconditionné par le fabricant, garantie 2 ans",
+			ConditionText: "Refurbished by the manufacturer, 2 year warranty",
 			Availability:  "limited",
 			BuyingFormat:  "fixed_price",
 			CapacityGB:    16000,
@@ -202,28 +202,28 @@ func samples() []contract.Listing {
 	}
 }
 
-// readJSON lit un seul objet JSON sur stdin. Les clés inconnues sont ignorées, comme le veut le
-// contrat ; une entrée illisible est une demande refusée.
+// readJSON reads a single JSON object on stdin. Unknown keys are ignored, as the contract
+// requires; an unreadable input is a refused request.
 func readJSON(stdin io.Reader, v any) error {
 	raw, err := io.ReadAll(io.LimitReader(stdin, maxInput+1))
 	if err != nil {
-		return fmt.Errorf("lecture de stdin : %w", err)
+		return fmt.Errorf("reading stdin: %w", err)
 	}
 	if len(raw) > maxInput {
-		return fmt.Errorf("%w : entrée de plus de %d octets", errBadInput, maxInput)
+		return fmt.Errorf("%w: input of more than %d bytes", errBadInput, maxInput)
 	}
 	if err := json.Unmarshal(raw, v); err != nil {
-		return fmt.Errorf("%w : JSON illisible sur stdin (%v)", errBadInput, err)
+		return fmt.Errorf("%w: unreadable JSON on stdin (%v)", errBadInput, err)
 	}
 	return nil
 }
 
-// writeJSON écrit v sur une seule ligne : Encode ajoute le saut de ligne qui sépare les annonces.
+// writeJSON writes v on a single line: Encode adds the newline that separates the listings.
 func writeJSON(stdout io.Writer, v any) error {
 	enc := json.NewEncoder(stdout)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(v); err != nil {
-		return fmt.Errorf("écriture sur stdout : %w", err)
+		return fmt.Errorf("writing to stdout: %w", err)
 	}
 	return nil
 }

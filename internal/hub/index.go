@@ -1,5 +1,5 @@
-// Package hub lit l'index des connecteurs connus, hub/index.json. L'index est une donnée : rien
-// n'y est téléchargé ni exécuté.
+// Package hub reads the index of known connectors, hub/index.json. The index is data: nothing in
+// it is downloaded or run.
 package hub
 
 import (
@@ -13,10 +13,10 @@ import (
 	"github.com/MorganKryze/HDDataTracker/contract"
 )
 
-// FormatVersion est la seule version du format de l'index que ce cœur lit.
+// FormatVersion is the only version of the index format this core reads.
 const FormatVersion = 1
 
-// Entry est un connecteur publié dans le hub.
+// Entry is a connector published in the hub.
 type Entry struct {
 	Name        string `json:"name"`
 	Repo        string `json:"repo"`
@@ -25,34 +25,34 @@ type Entry struct {
 	Description string `json:"description"`
 }
 
-// Index est le contenu de hub/index.json.
+// Index is the content of hub/index.json.
 type Index struct {
 	Version    int     `json:"version"`
 	Connectors []Entry `json:"connectors"`
 }
 
-// Load lit un index et le valide. Une clé inconnue est refusée : l'index est écrit à la main, une
-// faute de frappe doit se voir à la relecture de la pull request plutôt que passer en silence.
+// Load reads an index and validates it. An unknown key is refused: the index is written by hand,
+// a typo must show up when the pull request is reviewed rather than pass silently.
 func Load(r io.Reader) (Index, error) {
 	var idx Index
 	dec := json.NewDecoder(r)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&idx); err != nil {
-		return Index{}, fmt.Errorf("index du hub : JSON invalide : %w", err)
+		return Index{}, fmt.Errorf("hub index: invalid JSON: %w", err)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return Index{}, errors.New("index du hub : données après l'objet JSON")
+		return Index{}, errors.New("hub index: data after the JSON object")
 	}
 	if idx.Version != FormatVersion {
-		return Index{}, fmt.Errorf("index du hub : version %d, ce cœur lit la version %d", idx.Version, FormatVersion)
+		return Index{}, fmt.Errorf("hub index: version %d, this core reads version %d", idx.Version, FormatVersion)
 	}
 	seen := map[string]bool{}
 	for i, e := range idx.Connectors {
 		if err := e.validate(); err != nil {
-			return Index{}, fmt.Errorf("index du hub, entrée %d (%q) : %w", i+1, e.Name, err)
+			return Index{}, fmt.Errorf("hub index, entry %d (%q): %w", i+1, e.Name, err)
 		}
 		if seen[e.Name] {
-			return Index{}, fmt.Errorf("index du hub, entrée %d : nom %q en double", i+1, e.Name)
+			return Index{}, fmt.Errorf("hub index, entry %d: duplicate name %q", i+1, e.Name)
 		}
 		seen[e.Name] = true
 	}
@@ -61,17 +61,17 @@ func Load(r io.Reader) (Index, error) {
 
 func (e Entry) validate() error {
 	if !contract.ValidName(e.Name) {
-		return errors.New("champ name : minuscules, chiffres et tirets, 40 caractères au plus")
+		return errors.New("field name: lowercase letters, digits and hyphens, 40 characters at most")
 	}
 	u, err := url.Parse(e.Repo)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
-		return errors.New("champ repo : adresse https absolue attendue, sans identifiants")
+		return errors.New("field repo: absolute https address expected, without credentials")
 	}
 	if err := contract.CompatibleVersion(e.Contract); err != nil {
-		return fmt.Errorf("champ contract : %w", err)
+		return fmt.Errorf("field contract: %w", err)
 	}
 	if strings.TrimSpace(e.Shop) == "" {
-		return errors.New("champ shop : vide")
+		return errors.New("field shop: empty")
 	}
 	return nil
 }

@@ -1,63 +1,63 @@
-# Modèle de connecteur Go
+# Go connector template
 
-Un connecteur d'exemple, écrit en Go, qui respecte le [contrat des connecteurs v1](../../docs/contract.md).
-Il renvoie trois annonces en dur, sans réseau ni clé, et applique les critères `query`, `capacity_gb_min`, `capacity_gb_max`, `conditions`, `max_price` et `limit`.
-Pour écrire le connecteur d'une boutique, copier ce dossier et remplacer les annonces d'exemple par l'appel à la boutique : les commentaires de `main.go` marquent l'endroit.
-Ses tests valident ses sorties avec le paquet `contract` du cœur, celui qu'utilise `hddatatracker connector check`.
+A sample connector, written in Go, that follows the [v1 connector contract](../../docs/contract.md).
+It returns three hard-coded listings, without network or key, and applies the criteria `query`, `capacity_gb_min`, `capacity_gb_max`, `conditions`, `max_price` and `limit`.
+To write a shop's connector, copy this folder and replace the sample listings with the call to the shop: the comments in `main.go` mark the spot.
+Its tests validate its output with the core's `contract` package, the one `hddatatracker connector check` uses.
 
-## Construire
+## Build
 
-Depuis la racine du dépôt :
+From the repository root:
 
 ```sh
 go build -o template-go ./connectors/template-go
 ```
 
-Les tests tournent sans réseau :
+The tests run without network:
 
 ```sh
 go test ./connectors/template-go
 ```
 
-## Essayer à la main
+## Try it by hand
 
 ```sh
 ./template-go describe
-echo '{"query": "disque dur NAS", "capacity_gb_min": 12000, "limit": 5}' | ./template-go search
-echo '{"id": "exemple-2"}' | ./template-go get
+echo '{"query": "NAS hard drive", "capacity_gb_min": 12000, "limit": 5}' | ./template-go search
+echo '{"id": "example-2"}' | ./template-go get
 echo '{"id": "absent"}' | ./template-go get; echo $?
 ```
 
-La dernière commande n'écrit rien sur stdout et sort avec le code 3.
+The last command writes nothing on stdout and exits with code 3.
 
-## Vérifier
+## Check
 
 ```sh
 hddatatracker connector check ./template-go
 ```
 
-La vérification lance les opérations du contrat dans l’ordre et s’arrête à la première étape ratée, dont elle donne la raison en français.
+The check runs the contract's operations in order and stops at the first failed step, with its reason.
 
-## Sortir le dossier du dépôt
+## Move the folder out of the repository
 
-Le modèle vit dans le module du cœur. Pour en faire un connecteur indépendant, copier le dossier ailleurs, puis :
+The template lives in the core's module. To turn it into a standalone connector, copy the folder elsewhere, then:
 
 ```sh
-go mod init github.com/exemple/ma-boutique-connector
+go mod init github.com/example/my-shop-connector
 go get github.com/MorganKryze/HDDataTracker/contract@latest
-go build -o ma-boutique .
+go build -o my-shop .
 ```
 
-Changer ensuite `name`, `version` et `shop` en tête de `main.go`. Le nom suit le format du contrat : minuscules, chiffres et tirets, 40 caractères au plus, sans tiret en tête ni deux tirets de suite.
+Then change `name`, `version` and `shop` at the top of `main.go`. The name follows the contract's format: lowercase letters, digits and hyphens, 40 characters at most, no leading hyphen and no two hyphens in a row.
 
-## Règles à garder
+## Rules to keep
 
-- Rien de secret sur stderr : ni clé, ni jeton, ni valeur d'une variable d'environnement. Nommer la variable suffit (« MA_BOUTIQUE_API_KEY absente »).
-- Une clé se déclare dans `env` de `describe`, sous le préfixe du connecteur : son nom en majuscules, tirets changés en tirets bas, suivi d'un tiret bas (`ma-boutique` déclare `MA_BOUTIQUE_API_KEY`). Une variable sans ce préfixe fait refuser le connecteur. Le cœur transmet les variables déclarées à `search` et `get`, aucune à `describe`, qui doit répondre sans clé. `PATH`, `HOME`, `TMPDIR`, `LANG` et `LC_ALL` passent toujours et ne se déclarent pas.
-- Les montants sont des entiers en centimes. Une livraison inconnue s'écrit `null`, distincte de `0` (gratuite).
-- Codes de sortie : 0 réussi, 1 erreur, 2 demande refusée, 3 annonce introuvable (`get` seulement), 4 limite de débit atteinte, 5 non configuré. Le code 3 ne sort que si la boutique dit que l'annonce n'existe plus ; une erreur réseau ou un délai dépassé sortent avec 1.
-- Délais : 10 s pour `describe`, 60 s pour `search`, 20 s pour `get`. Au-delà, le cœur arrête le connecteur et tous les processus qu'il a lancés. Une recherche qui pagine s'arrête à `limit` annonces.
+- Nothing secret on stderr: no key, no token, no value of an environment variable. Naming the variable is enough ("MY_SHOP_API_KEY missing").
+- A key is declared in the `env` of `describe`, under the connector's prefix: its name in capitals, hyphens turned into underscores, followed by an underscore (`my-shop` declares `MY_SHOP_API_KEY`). A variable without this prefix gets the connector refused. The core passes the declared variables to `search` and `get`, none to `describe`, which must answer without a key. `PATH`, `HOME`, `TMPDIR`, `LANG` and `LC_ALL` always pass and are not declared.
+- Amounts are integers in cents. An unknown shipping is written `null`, unlike `0` (free).
+- Exit codes: 0 success, 1 error, 2 request refused, 3 listing not found (`get` only), 4 rate limit reached, 5 not configured. Code 3 comes out only if the shop says the listing no longer exists; a network error or a timeout exits with 1.
+- Timeouts: 10 s for `describe`, 60 s for `search`, 20 s for `get`. Past that, the core stops the connector and every process it started. A search that pages stops at `limit` listings.
 
-## Publier dans le hub
+## Publish in the hub
 
-Une fois le connecteur dans son propre dépôt et déclaré conforme par `hddatatracker connector check`, ouvrir une pull request sur HDDataTracker qui ajoute son entrée à `hub/index.json`. La forme de l'entrée est dans la section « Publication dans le hub » du [contrat](../../docs/contract.md#publication-dans-le-hub).
+Once the connector lives in its own repository and `hddatatracker connector check` says it conforms, open a pull request on HDDataTracker that adds its entry to `hub/index.json`. The shape of the entry is in the "Publishing in the hub" section of the [contract](../../docs/contract.md#publishing-in-the-hub).

@@ -1,5 +1,5 @@
-// Package connector vérifie qu'un connecteur respecte le contrat de bout en bout : describe, une
-// recherche, la lecture par id et le signalement d'une annonce introuvable.
+// Package connector checks that a connector follows the contract end to end: describe, a search,
+// the read by id and the report of a listing that cannot be found.
 package connector
 
 import (
@@ -15,25 +15,25 @@ import (
 	"github.com/MorganKryze/HDDataTracker/internal/runner"
 )
 
-// absentID est un id qu'aucune boutique ne devrait connaître : get doit répondre par le code 3.
+// absentID is an id no shop should know: get must answer with code 3.
 const absentID = "hddatatracker-check-absent"
 
-// maxCited borne les lignes écartées citées dans le rapport ; les autres sont seulement comptées.
+// maxCited bounds the rejected lines quoted in the report; the others are only counted.
 const maxCited = 5
 
-// Step est une étape de la vérification.
+// Step is one step of the check.
 type Step struct {
 	Name   string
 	OK     bool
 	Detail string
 }
 
-// Report rassemble les étapes passées, jusqu'à la première ratée comprise.
+// Report gathers the steps run, up to and including the first failed one.
 type Report struct {
 	Steps []Step
 }
 
-// OK dit si le connecteur est conforme : au moins une étape, et toutes passent.
+// OK says whether the connector conforms: at least one step, and all of them pass.
 func (r Report) OK() bool {
 	for _, s := range r.Steps {
 		if !s.OK {
@@ -43,23 +43,23 @@ func (r Report) OK() bool {
 	return len(r.Steps) > 0
 }
 
-// Write écrit le rapport en français, une ligne par étape puis le verdict. Le texte venu du
-// connecteur y est déjà échappé : la sortie visée est un terminal, jamais du HTML.
+// Write writes the report, one line per step then the verdict. The text that came from the
+// connector is already escaped: the target output is a terminal, never HTML.
 func (r Report) Write(w io.Writer) error {
 	for _, s := range r.Steps {
 		mark := "OK"
 		if !s.OK {
-			mark = "ÉCHEC"
+			mark = "FAIL"
 		}
 		if _, err := fmt.Fprintf(w, "%-15s %-6s %s\n", s.Name, mark, s.Detail); err != nil {
 			return err
 		}
 	}
-	verdict := "conforme"
+	verdict := "conforms to"
 	if !r.OK() {
-		verdict = "non conforme"
+		verdict = "does not conform to"
 	}
-	_, err := fmt.Fprintf(w, "Verdict : %s au contrat %s\n", verdict, contract.Version)
+	_, err := fmt.Fprintf(w, "Verdict: %s contract %s\n", verdict, contract.Version)
 	return err
 }
 
@@ -68,12 +68,12 @@ func (r *Report) add(name string, ok bool, detail string) bool {
 	return ok
 }
 
-// Check lance le connecteur avec les bornes du lanceur et s'arrête à la première étape ratée.
+// Check runs the connector with the runner's bounds and stops at the first failed step.
 func Check(ctx context.Context, path string, crit contract.Criteria) Report {
 	var r Report
-	// Un chemin relatif sans barre oblique serait cherché dans PATH : un autre programme tournerait.
+	// A relative path without a slash would be looked up in PATH: another program would run.
 	if !filepath.IsAbs(path) {
-		r.add("describe", false, fmt.Sprintf("chemin %q non absolu", path))
+		r.add("describe", false, fmt.Sprintf("path %q is not absolute", path))
 		return r
 	}
 	d, err := runner.Describe(ctx, path, runner.DescribeLimits)
@@ -93,63 +93,63 @@ func Check(ctx context.Context, path string, crit contract.Criteria) Report {
 		r.add("search", false, err.Error()+rejected(res.Rejected))
 		return r
 	case len(res.Rejected) > 0:
-		r.add("search", false, fmt.Sprintf("annonces valides\u202f: %d, lignes écartées\u202f: %d%s", len(res.Listings), len(res.Rejected), rejected(res.Rejected)))
+		r.add("search", false, fmt.Sprintf("valid listings: %d, rejected lines: %d%s", len(res.Listings), len(res.Rejected), rejected(res.Rejected)))
 		return r
 	case len(res.Listings) == 0:
-		r.add("search", false, "aucune annonce rendue, la lecture par id ne peut pas être vérifiée\u202f: élargir les critères avec --criteria")
+		r.add("search", false, "no listing returned, the read by id cannot be checked: widen the criteria with --criteria")
 		return r
 	}
-	r.add("search", true, fmt.Sprintf("annonces valides\u202f: %d", len(res.Listings)))
+	r.add("search", true, fmt.Sprintf("valid listings: %d", len(res.Listings)))
 
 	id := res.Listings[0].ID
 	if _, err := runner.Get(ctx, c, id, runner.GetLimits); err != nil {
-		r.add("get", false, fmt.Sprintf("lecture de %q : %v", id, err))
+		r.add("get", false, fmt.Sprintf("reading %q: %v", id, err))
 		return r
 	}
-	r.add("get", true, fmt.Sprintf("lecture de %q", id))
+	r.add("get", true, fmt.Sprintf("reading %q", id))
 
 	_, err = runner.Get(ctx, c, absentID, runner.GetLimits)
 	switch {
 	case errors.Is(err, runner.ErrNotFound):
-		r.add("get id inconnu", true, "code 3 reçu")
+		r.add("get unknown id", true, "code 3 received")
 	case err == nil:
-		r.add("get id inconnu", false, fmt.Sprintf("attendu le code 3, une annonce %q rendue", absentID))
+		r.add("get unknown id", false, fmt.Sprintf("expected code 3, got a listing %q", absentID))
 	default:
-		r.add("get id inconnu", false, fmt.Sprintf("attendu le code 3, %v", err))
+		r.add("get unknown id", false, fmt.Sprintf("expected code 3, %v", err))
 	}
 	return r
 }
 
-// describeDetail nomme chaque variable déclarée et dit si elle sera transmise, jamais sa valeur ni
-// sa longueur : celui qui vérifie un connecteur voit quelle clé de son environnement part chez lui.
+// describeDetail names each declared variable and says whether it will be passed on, never its
+// value or length: whoever checks a connector sees which key of their environment goes to it.
 func describeDetail(d contract.Description) string {
-	vars := "sans clé"
+	vars := "no key"
 	if len(d.Env) > 0 {
 		parts := make([]string, len(d.Env))
 		for i, e := range d.Env {
-			state, need := "absente", "facultative"
+			state, need := "absent", "optional"
 			if _, ok := os.LookupEnv(e.Name); ok {
-				state = "présente"
+				state = "present"
 			}
 			if e.Required {
-				need = "requise"
+				need = "required"
 			}
 			parts[i] = fmt.Sprintf("%s %s (%s)", e.Name, state, need)
 		}
-		vars = "variables\u202f: " + strings.Join(parts, ", ")
+		vars = "variables: " + strings.Join(parts, ", ")
 	}
-	return fmt.Sprintf("%s %s, boutique %q, contrat %s, %s", d.Name, d.Version, d.Shop, d.Contract, vars)
+	return fmt.Sprintf("%s %s, shop %q, contract %s, %s", d.Name, d.Version, d.Shop, d.Contract, vars)
 }
 
-// rejected cite les premières lignes écartées, une par ligne de rapport, sous le détail.
+// rejected quotes the first rejected lines, one per report line, under the detail.
 func rejected(rs []runner.Rejection) string {
 	var b strings.Builder
 	for i, rj := range rs {
 		if i == maxCited {
-			fmt.Fprintf(&b, "\n%23s... et %d autres", "", len(rs)-maxCited)
+			fmt.Fprintf(&b, "\n%23s... and %d more", "", len(rs)-maxCited)
 			break
 		}
-		fmt.Fprintf(&b, "\n%23sligne %d : %s", "", rj.Line, rj.Reason)
+		fmt.Fprintf(&b, "\n%23sline %d: %s", "", rj.Line, rj.Reason)
 	}
 	return b.String()
 }

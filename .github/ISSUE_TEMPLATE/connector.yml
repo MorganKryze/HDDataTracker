@@ -1,0 +1,38 @@
+name: Suggest a connector
+description: A shop to add, or a connector ready to enter the hub.
+labels: [connector]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A connector lives in its own repository. To write one, see [Writing a connector](https://github.com/MorganKryze/HDDataTracker/blob/main/docs/connectors.md).
+  - type: input
+    id: shop
+    attributes:
+      label: Shop
+      description: Name and address of the shop.
+    validations:
+      required: true
+  - type: dropdown
+    id: access
+    attributes:
+      label: Access to listings
+      options:
+        - documented public API
+        - API with a key
+        - no known API
+    validations:
+      required: true
+  - type: input
+    id: repo
+    attributes:
+      label: Connector repository
+      description: If the connector already exists, the https address of its repository.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before sending
+      options:
+        - label: The connector bypasses none of the shop's anti-bot protections.
+          required: true
+        - label: If it exists, "hddatatracker connector check" says it conforms.
