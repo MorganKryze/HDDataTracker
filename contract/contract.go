@@ -187,10 +187,10 @@ func envPrefix(name string) string {
 func CompatibleVersion(v string) error {
 	m := versionRe.FindStringSubmatch(v)
 	if m == nil {
-		return fmt.Errorf("version du contrat %q illisible\u202f: ce cœur parle le contrat %s", v, Version)
+		return fmt.Errorf("version du contrat %s illisible\u202f: ce cœur parle le contrat %s", quote(v), Version)
 	}
 	if m[1] != strconv.Itoa(Major) {
-		return fmt.Errorf("version du contrat %q incompatible\u202f: ce cœur parle le contrat %s", v, Version)
+		return fmt.Errorf("version du contrat %s incompatible\u202f: ce cœur parle le contrat %s", quote(v), Version)
 	}
 	return nil
 }
@@ -295,7 +295,7 @@ func (l Listing) Validate() error {
 		}
 	}
 	if !slices.Contains(listingConditions, l.Condition) {
-		return fmt.Errorf("champ condition\u202f: %q hors de %v", l.Condition, listingConditions)
+		return fmt.Errorf("champ condition\u202f: %s hors de %v", quote(string(l.Condition)), listingConditions)
 	}
 	if s := l.Seller; s != nil {
 		if err := checkText("seller.name", s.Name, MaxTextRunes, true); err != nil {
@@ -331,11 +331,11 @@ func (l Listing) Validate() error {
 		}
 	}
 	if l.ItemCountry != "" && !countryRe.MatchString(l.ItemCountry) {
-		return fmt.Errorf("champ item_country\u202f: %q n'est pas un code pays ISO 3166 (FR, DE)", l.ItemCountry)
+		return fmt.Errorf("champ item_country\u202f: %s n'est pas un code pays ISO 3166 (FR, DE)", quote(l.ItemCountry))
 	}
 	if l.EndsAt != "" {
 		if _, err := time.Parse(time.RFC3339, l.EndsAt); err != nil {
-			return fmt.Errorf("champ ends_at\u202f: %q n'est pas une date RFC 3339", l.EndsAt)
+			return fmt.Errorf("champ ends_at\u202f: %s n'est pas une date RFC 3339", quote(l.EndsAt))
 		}
 	}
 	return nil
@@ -347,7 +347,7 @@ func (d Description) Validate() error {
 		return fmt.Errorf("champ contract\u202f: %w", err)
 	}
 	if !ValidName(d.Name) {
-		return fmt.Errorf("champ name\u202f: %q invalide (minuscules, chiffres et tirets, 40 au plus)", d.Name)
+		return fmt.Errorf("champ name\u202f: %s invalide (minuscules, chiffres et tirets, 40 au plus)", quote(d.Name))
 	}
 	if err := checkText("version", d.Version, MaxTextRunes, true); err != nil {
 		return err
@@ -357,15 +357,15 @@ func (d Description) Validate() error {
 	}
 	for _, k := range d.Criteria {
 		if !slices.Contains(CriteriaKeys, k) {
-			return fmt.Errorf("champ criteria\u202f: clé %q inconnue du contrat %s", k, Version)
+			return fmt.Errorf("champ criteria\u202f: clé %s inconnue du contrat %s", quote(k), Version)
 		}
 	}
 	for _, e := range d.Env {
 		if !envRe.MatchString(e.Name) {
-			return fmt.Errorf("champ env\u202f: nom %q invalide (A-Z, 0-9 et _, une lettre en tête)", e.Name)
+			return fmt.Errorf("champ env\u202f: nom %s invalide (A-Z, 0-9 et _, une lettre en tête)", quote(e.Name))
 		}
 		if p := envPrefix(d.Name); !strings.HasPrefix(e.Name, p) {
-			return fmt.Errorf("champ env\u202f: %q ne commence pas par %s, le préfixe du connecteur %s", e.Name, p, d.Name)
+			return fmt.Errorf("champ env\u202f: %s ne commence pas par %s, le préfixe du connecteur %s", quote(e.Name), p, d.Name)
 		}
 		if slices.Contains(ReservedEnv, e.Name) {
 			return fmt.Errorf("champ env\u202f: %s est toujours transmise, elle ne se déclare pas", e.Name)
@@ -417,7 +417,7 @@ func (c Criteria) Validate() error {
 	}
 	for _, cond := range c.Conditions {
 		if !slices.Contains(criteriaConditions, cond) {
-			return fmt.Errorf("critère conditions\u202f: %q hors de %v", cond, criteriaConditions)
+			return fmt.Errorf("critère conditions\u202f: %s hors de %v", quote(string(cond)), criteriaConditions)
 		}
 	}
 	if c.MaxPrice != nil {
@@ -426,7 +426,7 @@ func (c Criteria) Validate() error {
 		}
 	}
 	if c.ShipTo != "" && !countryRe.MatchString(c.ShipTo) {
-		return fmt.Errorf("critère ship_to\u202f: %q n'est pas un code pays ISO 3166 (FR, DE)", c.ShipTo)
+		return fmt.Errorf("critère ship_to\u202f: %s n'est pas un code pays ISO 3166 (FR, DE)", quote(c.ShipTo))
 	}
 	return nil
 }
@@ -485,7 +485,7 @@ func checkURL(raw string) error {
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "https" {
-		return fmt.Errorf("champ url\u202f: %q n'est pas une adresse https absolue", raw)
+		return fmt.Errorf("champ url\u202f: %s n'est pas une adresse https absolue", quote(raw))
 	}
 	// Des identifiants avant l'hôte font afficher un domaine et en ouvrir un autre
 	// (https://www.ebay.fr@evil.example), ou glissent un secret qui serait stocké puis affiché.
@@ -493,11 +493,11 @@ func checkURL(raw string) error {
 		return errors.New("champ url\u202f: identifiants avant l'hôte refusés")
 	}
 	if !hostRe.MatchString(u.Hostname()) {
-		return fmt.Errorf("champ url\u202f: hôte %q absent ou hors de A-Z, 0-9, tiret et point", u.Hostname())
+		return fmt.Errorf("champ url\u202f: hôte %s absent ou hors de A-Z, 0-9, tiret et point", quote(u.Hostname()))
 	}
 	if p := u.Port(); p != "" {
 		if n, err := strconv.Atoi(p); err != nil || n < 1 || n > 65535 {
-			return fmt.Errorf("champ url\u202f: port %q hors de 1 à 65535", p)
+			return fmt.Errorf("champ url\u202f: port %s hors de 1 à 65535", quote(p))
 		}
 	}
 	return nil
@@ -508,14 +508,28 @@ func checkMoney(field string, m Money, min int64) error {
 		return fmt.Errorf("champ %s.amount\u202f: %d hors de %d à %d centimes", field, m.Amount, min, MaxAmount)
 	}
 	if !currencyRe.MatchString(m.Currency) {
-		return fmt.Errorf("champ %s.currency\u202f: %q n'est pas un code ISO 4217 (EUR)", field, m.Currency)
+		return fmt.Errorf("champ %s.currency\u202f: %s n'est pas un code ISO 4217 (EUR)", field, quote(m.Currency))
 	}
 	return nil
 }
 
 func checkEnum(field, v string, allowed []string) error {
 	if v != "" && !slices.Contains(allowed, v) {
-		return fmt.Errorf("champ %s\u202f: %q hors de %v", field, v, allowed)
+		return fmt.Errorf("champ %s\u202f: %s hors de %v", field, quote(v), allowed)
 	}
 	return nil
+}
+
+// quote cite une valeur fautive dans une raison de refus, coupée à 64 caractères : la raison
+// part dans le rapport de vérification et ne doit pas grossir avec la ligne reçue.
+func quote(v string) string {
+	const limit = 64
+	n := 0
+	for i := range v {
+		if n == limit {
+			return strconv.Quote(v[:i]) + "…"
+		}
+		n++
+	}
+	return strconv.Quote(v)
 }

@@ -519,3 +519,58 @@ func TestBoundsAdmitTheLimitAndRefuseTheNext(t *testing.T) {
 		})
 	}
 }
+
+// Une raison de refus cite la valeur fautive coupée à 64 caractères : elle part dans le rapport
+// de vérification et ne grossit pas avec la ligne reçue.
+func TestRejectionReasonsQuoteAShortenedValue(t *testing.T) {
+	long := strings.Repeat("x", 10_000)
+	cases := []struct {
+		name string
+		err  func(t *testing.T) error
+	}{
+		{"condition", func(t *testing.T) error { return listingWith(t, func(l *Listing) { l.Condition = Condition(long) }) }},
+		{"availability", func(t *testing.T) error { return listingWith(t, func(l *Listing) { l.Availability = long }) }},
+		{"item_country", func(t *testing.T) error { return listingWith(t, func(l *Listing) { l.ItemCountry = long }) }},
+		{"ends_at", func(t *testing.T) error { return listingWith(t, func(l *Listing) { l.EndsAt = long }) }},
+		{"price.currency", func(t *testing.T) error { return listingWith(t, func(l *Listing) { l.Price.Currency = long }) }},
+		{"url non https", func(t *testing.T) error {
+			return listingWith(t, func(l *Listing) { l.URL = "ftp://" + long[:1000] })
+		}},
+		{"hôte d'url", func(t *testing.T) error {
+			return listingWith(t, func(l *Listing) { l.URL = "https://" + strings.Repeat("é", 600) + ".example/" })
+		}},
+		{"port d'url", func(t *testing.T) error {
+			return listingWith(t, func(l *Listing) { l.URL = "https://shop.example:" + strings.Repeat("9", 1000) + "/" })
+		}},
+		{"contract", func(*testing.T) error { return descriptionWith(func(d *Description) { d.Contract = long }) }},
+		{"name", func(*testing.T) error { return descriptionWith(func(d *Description) { d.Name = long }) }},
+		{"criteria", func(*testing.T) error { return descriptionWith(func(d *Description) { d.Criteria = []string{long} }) }},
+		{"env", func(*testing.T) error {
+			return descriptionWith(func(d *Description) { d.Env[0].Name = "TEMPLATE_GO_" + strings.ToUpper(long) })
+		}},
+		{"conditions", func(*testing.T) error {
+			return criteriaWith(func(c *Criteria) { c.Conditions = []Condition{Condition(long)} })
+		}},
+		{"ship_to", func(*testing.T) error { return criteriaWith(func(c *Criteria) { c.ShipTo = long }) }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := c.err(t)
+			if err == nil {
+				t.Fatal("valeur acceptée à tort")
+			}
+			if msg := err.Error(); len(msg) > 400 || !strings.Contains(msg, `"…`) {
+				t.Errorf("raison de %d octets, valeur non coupée : %.120s", len(msg), msg)
+			}
+		})
+	}
+}
+
+func TestQuoteCutsAfter64Characters(t *testing.T) {
+	if got, want := quote(strings.Repeat("é", 64)), `"`+strings.Repeat("é", 64)+`"`; got != want {
+		t.Errorf("64 caractères coupés : %s", got)
+	}
+	if got, want := quote(strings.Repeat("é", 65)), `"`+strings.Repeat("é", 64)+`"…`; got != want {
+		t.Errorf("65 caractères mal coupés : %s", got)
+	}
+}
