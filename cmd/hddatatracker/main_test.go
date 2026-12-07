@@ -93,6 +93,21 @@ func TestConnectorCheckExitCode(t *testing.T) {
 		}
 	})
 
+	// Une faute de frappe dans un Makefile ou une CI ne doit pas passer pour une vérification réussie.
+	t.Run("sous-commande inconnue", func(t *testing.T) {
+		code, out, errOut := run("connector", "chek", fakeConnector(t, t.TempDir(), "3"))
+		if code != 1 || out != "" || !strings.HasPrefix(errOut, "Erreur : ") || !strings.Contains(errOut, `"chek"`) {
+			t.Fatalf("code %d\nstdout : %s\nstderr : %s", code, out, errOut)
+		}
+	})
+
+	t.Run("groupe sans sous-commande", func(t *testing.T) {
+		code, out, errOut := run("connector")
+		if code != 0 || !strings.Contains(out, "check") || errOut != "" {
+			t.Fatalf("code %d\nstdout : %s\nstderr : %s", code, out, errOut)
+		}
+	})
+
 	t.Run("critères fournis", func(t *testing.T) {
 		dir := t.TempDir()
 		file := filepath.Join(t.TempDir(), "criteria.json")

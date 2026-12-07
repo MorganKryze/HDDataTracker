@@ -68,7 +68,19 @@ func versionCmd() *cobra.Command {
 }
 
 func connectorCmd() *cobra.Command {
-	group := &cobra.Command{Use: "connector", Short: "Outils pour les connecteurs"}
+	// Sans RunE, cobra afficherait l'aide et sortirait avec le code 0 sur une sous-commande mal
+	// tapée : une CI qui appelle « connector chek » passerait sans rien vérifier.
+	group := &cobra.Command{
+		Use:   "connector",
+		Short: "Outils pour les connecteurs",
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) > 0 {
+				return fmt.Errorf("sous-commande %q inconnue : hddatatracker connector check <chemin>", args[0])
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+	}
 	var criteriaPath string
 	check := &cobra.Command{
 		Use:   "check <chemin>",
