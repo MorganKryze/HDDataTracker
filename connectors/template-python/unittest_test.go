@@ -13,6 +13,10 @@ import (
 func TestPythonTemplateUnittests(t *testing.T) {
 	python, err := exec.LookPath("python3")
 	if err != nil {
+		// En CI, un saut laisserait le modèle Python sans vérification derrière un check vert.
+		if os.Getenv("CI") != "" {
+			t.Fatal("python3 absent du PATH en CI : les tests du modèle Python doivent tourner")
+		}
 		t.Skip("python3 absent du PATH : tests du modèle Python non lancés")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
