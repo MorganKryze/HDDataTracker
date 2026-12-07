@@ -35,9 +35,10 @@ test-real: build
 	./bin/hddatatracker connector check ./bin/ebay --criteria connectors/ebay/testdata/real-criteria.json
 
 # Démonstration sans clé : le connecteur construit avec le tag ebaydemo parle au faux eBay local,
-# qui le lance avec EBAY_DEMO_BASE_URL et s'arrête avec lui. Les identifiants factices remplacent
-# ceux de l'environnement : une vraie clé ne part jamais vers le faux eBay.
+# qui le lance avec EBAY_DEMO_BASE_URL et s'arrête avec lui. Ce build a ses propres identifiants
+# factices et ne lit jamais EBAY_CLIENT_ID ni EBAY_CLIENT_SECRET : une vraie clé ne part jamais
+# vers le faux eBay.
 ebay-demo: build
 	go build -tags ebaydemo -o bin/ebay-demo ./connectors/ebay
 	go build -o bin/fakeebay ./connectors/ebay/fakeebay
-	EBAY_CLIENT_ID=demo EBAY_CLIENT_SECRET=demo ./bin/fakeebay ./bin/hddatatracker connector check ./bin/ebay-demo
+	./bin/fakeebay ./bin/hddatatracker connector check ./bin/ebay-demo

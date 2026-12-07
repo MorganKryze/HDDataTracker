@@ -49,15 +49,15 @@ eBay met au moins un jour à activer un compte développeur. En attendant, un fa
 make ebay-demo
 ```
 
-La cible construit le connecteur avec le tag `ebaydemo` dans `bin/ebay-demo`, puis lance `fakeebay` (`connectors/ebay/fakeebay`), qui écoute sur 127.0.0.1 seulement. `fakeebay` exécute `connector check` sur `bin/ebay-demo` avec `EBAY_CLIENT_ID=demo` et `EBAY_CLIENT_SECRET=demo`, puis s'arrête. La vérification doit conclure « conforme ».
+La cible construit le connecteur avec le tag `ebaydemo` dans `bin/ebay-demo`, puis lance `fakeebay` (`connectors/ebay/fakeebay`), qui écoute sur 127.0.0.1 seulement. `fakeebay` exécute `connector check` sur `bin/ebay-demo`, puis s'arrête. La vérification doit conclure « conforme ».
 
 Le faux eBay accepte tout identifiant non vide. Il sert toujours les mêmes vingt annonces de disques NAS, quels que soient les critères : WD Red Plus, IronWolf Pro, Exos, Ultrastar et N300, dont deux SMR (WD60EFAX, WD40EFAX), deux sans frais de port connus et un lot de quatre. Pour lancer une recherche à la main :
 
 ```sh
-echo '{"query":"NAS"}' | EBAY_CLIENT_ID=demo EBAY_CLIENT_SECRET=demo ./bin/fakeebay ./bin/ebay-demo search
+echo '{"query":"NAS"}' | ./bin/fakeebay ./bin/ebay-demo search
 ```
 
-Seul le build `ebaydemo` lit `EBAY_DEMO_BASE_URL`, et il n'accepte que `http://127.0.0.1:<port>` : toute autre adresse donne le code 2. `bin/ebay` ignore cette variable et n'appelle que l'API eBay. `go test ./connectors/ebay/fakeebay` refait ce parcours, en CI aussi.
+Le build `ebaydemo` envoie toujours l'identifiant `demo` et le secret `demo`. Il ne lit jamais `EBAY_CLIENT_ID` ni `EBAY_CLIENT_SECRET` et ne les déclare pas : une vraie clé exportée dans le shell ne part pas vers le faux eBay. Seul ce build lit `EBAY_DEMO_BASE_URL`, et il n'accepte que `http://127.0.0.1:<port>` : toute autre adresse donne le code 2. `bin/ebay` ignore cette variable et n'appelle que l'API eBay. `go test ./connectors/ebay/fakeebay` refait ce parcours, en CI aussi.
 
 Ce mode ne prouve rien sur la vraie API : seule l'épreuve réelle `make test-real` le fait.
 
