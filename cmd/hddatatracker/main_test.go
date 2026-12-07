@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"syscall"
@@ -51,6 +53,50 @@ func TestVersionPrintsContract(t *testing.T) {
 	code, out, _ := run("version")
 	if code != 0 || out != "hddatatracker dev (contrat 1.0)\n" {
 		t.Fatalf("code %d, sortie %q", code, out)
+	}
+}
+
+func TestResolveVersion(t *testing.T) {
+	installed := &debug.BuildInfo{Main: debug.Module{Version: "v0.1.0"}}
+	cases := []struct {
+		name    string
+		stamped string
+		info    *debug.BuildInfo
+		ok      bool
+		want    string
+	}{
+		{"injectée au build", "0.2.0", installed, true, "0.2.0"},
+		{"go install d'un tag, sans le v", "dev", installed, true, "0.1.0"},
+		{"build local sans VCS", "dev", &debug.BuildInfo{Main: debug.Module{Version: "(devel)"}}, true, "dev"},
+		{"version de module vide", "dev", &debug.BuildInfo{}, true, "dev"},
+		{"sans informations de build", "dev", nil, false, "dev"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := resolveVersion(c.stamped, c.info, c.ok); got != c.want {
+				t.Fatalf("resolveVersion = %q, attendu %q", got, c.want)
+			}
+		})
+	}
+}
+
+// TestLdflagsVersion construit le binaire comme make dist et vérifie que -X atteint bien la
+// variable : un renommage ou un initialiseur non constant la laisserait à « dev » sans erreur.
+func TestLdflagsVersion(t *testing.T) {
+	if testing.Short() {
+		t.Skip("construit un binaire")
+	}
+	bin := filepath.Join(t.TempDir(), "hddatatracker")
+	build := exec.Command("go", "build", "-ldflags", "-X main.version=9.8.7", "-o", bin, ".")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("go build : %v\n%s", err, out)
+	}
+	out, err := exec.Command(bin, "version").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(out); got != "hddatatracker 9.8.7 (contrat 1.0)\n" {
+		t.Fatalf("sortie %q", got)
 	}
 }
 

@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
+	"strings"
 	"syscall"
 
 	"github.com/spf13/cobra"
@@ -18,8 +20,28 @@ import (
 	"github.com/MorganKryze/HDDataTracker/internal/oserr"
 )
 
-// version est remplacée au build de release (-ldflags "-X main.version=...").
+// version est remplacée au build de release (-ldflags "-X main.version=..."), sans le « v » du tag.
+// L'initialisation doit rester une constante : le lieur écrit la valeur dans les données statiques
+// de la variable, qu'un appel de fonction écraserait au démarrage du paquet.
 var version = "dev"
+
+// buildVersion renvoie la version affichée. Celle injectée au build l'emporte ; à défaut, celle que
+// la chaîne d'outils Go a inscrite dans le binaire (go install ...@v0.1.0, ou un build dans un
+// clone git) ; sinon « dev ».
+func buildVersion() string {
+	info, ok := debug.ReadBuildInfo()
+	return resolveVersion(version, info, ok)
+}
+
+func resolveVersion(stamped string, info *debug.BuildInfo, ok bool) string {
+	if stamped != "dev" {
+		return stamped
+	}
+	if ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return strings.TrimPrefix(info.Main.Version, "v")
+	}
+	return stamped
+}
 
 // errNotConforming n'est jamais affichée : le rapport dit déjà « non conforme ».
 var errNotConforming = errors.New("connecteur non conforme")
@@ -73,7 +95,7 @@ func versionCmd() *cobra.Command {
 		Short: "Affiche la version du cœur et celle du contrat des connecteurs",
 		Args:  noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			_, err := fmt.Fprintf(cmd.OutOrStdout(), "hddatatracker %s (contrat %s)\n", version, contract.Version)
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "hddatatracker %s (contrat %s)\n", buildVersion(), contract.Version)
 			return err
 		},
 	}
