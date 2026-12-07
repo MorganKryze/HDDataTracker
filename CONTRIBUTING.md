@@ -1,42 +1,42 @@
-# Contribuer
+# Contributing
 
-Merci de passer par ici. HDDataTracker est un petit projet : une issue avant une grosse pull request évite du travail perdu.
-Pour une nouvelle boutique, le connecteur vit dans son propre dépôt ; ce dépôt-ci ne reçoit que son entrée dans le hub (voir [Écrire un connecteur](docs/connectors.md)).
+Thanks for coming by. HDDataTracker is a small project: an issue before a large pull request saves wasted work.
+For a new shop, the connector lives in its own repository; this repository only receives its entry in the hub (see [Writing a connector](docs/connectors.md)).
 
-## Construire et tester
+## Build and test
 
-Il faut Go 1.27, `make` et `python3` 3.11 au moins.
+You need Go 1.27, `make` and `python3` 3.11 or later.
 
 ```sh
 make build            # bin/hddatatracker
-make lint             # go vet et gofmt
-make test             # tests Go, puis tests du modèle Python
-make check-templates  # les deux modèles contre le contrat
+make lint             # go vet and gofmt
+make test             # Go tests, then the Python template tests
+make check-templates  # both templates against the contract
 make vuln             # govulncheck
 ```
 
-La CI lance ces mêmes cibles sur chaque pull request. Les tests tournent sans réseau ni clé.
+The CI runs these same targets on every pull request. The tests run without network or key.
 
-## Écrire le changement
+## Write the change
 
-- **Prose en français, noms en anglais.** Messages, commentaires, documentation et erreurs montrées à l'utilisateur en français ; fichiers, paquets, fonctions, clés JSON et options en anglais.
-- **Typographie française** : espace fine insécable avant `:` `;` `?` `!`, guillemets « ». Jamais de tiret cadratin ni demi-cadratin.
-- **Pas d'emoji**, ni dans le code, ni dans la documentation, ni dans les commits.
-- **Les commentaires disent pourquoi**, pas ce que fait le code.
-- **Un changement visible met à jour sa documentation** dans la même pull request. Un changement du contrat en change aussi la version et le document : une mineure n'ajoute que des champs facultatifs.
+- **English everywhere.** Messages, comments, documentation, errors shown to the user, test names and commits are in English; files, packages, functions, JSON keys and options too.
+- **Plain typography**: no space before `:` `;` `?` `!`, never an em dash or an en dash.
+- **No emoji**, not in the code, the documentation or the commits.
+- **Comments say why**, not what the code does.
+- **A visible change updates its documentation** in the same pull request. A contract change also changes the contract's version and document: a minor version only adds optional fields.
 
-## Commits et pull requests
+## Commits and pull requests
 
-Commits au format Conventional Commits : type et portée en anglais, sujet en français, à la troisième personne, en minuscules, sans point final, 72 caractères au plus.
+Commits follow Conventional Commits: type and scope, then a subject in the imperative, lower case, without a final period, 72 characters at most.
 
 ```text
-fix(cli): refuse des critères null et les explique en français
-docs(templates): dit que la vérification s'arrête à la première erreur
+fix(cli): refuse null criteria and explain them
+docs(templates): say that the check stops at the first error
 ```
 
-Une pull request reste petite et dit, en quelques lignes, ce qui change pour l'utilisateur et comment c'est prouvé.
+A pull request stays small and says, in a few lines, what changes for the user and how it is proven.
 
-## Signaler un problème
+## Report a problem
 
-- Un bug : une [issue](https://github.com/MorganKryze/HDDataTracker/issues/new/choose), avec la commande lancée, la sortie obtenue et celle attendue.
-- Une faille, ou un connecteur au comportement hostile : jamais en issue publique, voir [SECURITY.md](SECURITY.md).
+- A bug: an [issue](https://github.com/MorganKryze/HDDataTracker/issues/new/choose), with the command run, the output you got and the one you expected.
+- A vulnerability, or a connector that behaves in a hostile way: never in a public issue, see [SECURITY.md](SECURITY.md).

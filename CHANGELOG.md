@@ -1,29 +1,29 @@
 # Changelog
 
-Ce qui change d'une version de HDDataTracker à la suivante, la plus récente en tête. Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les versions suivent [Semantic Versioning](https://semver.org/lang/fr/). La GitHub Release de chaque tag reprend la section de sa version, telle qu'écrite ici.
+What changes from one version of HDDataTracker to the next, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). The GitHub Release of each tag takes the section of its version, as written here.
 
 ## Versions
 
-HDDataTracker et le contrat des connecteurs ont chacun leur numéro.
+HDDataTracker and the connector contract each have their own number.
 
-- HDDataTracker suit SemVer, avec des tags `vX.Y.Z`. Un tag `vX.Y.Z-rc.N` est une pré-version : sa GitHub Release est marquée comme telle et reprend la section `X.Y.Z`. Tant que la majeure vaut 0, une mineure peut casser l'usage de la ligne de commande.
-- Le contrat des connecteurs a sa propre version, `MAJEURE.MINEURE`, décrite dans [docs/contract.md](https://github.com/MorganKryze/HDDataTracker/blob/main/docs/contract.md). Chaque section de version ci-dessous dit quel contrat parle ce cœur. Une mineure du contrat demande au moins une mineure de HDDataTracker ; une majeure du contrat demande une majeure de HDDataTracker, dès la 1.0.
+- HDDataTracker follows SemVer, with `vX.Y.Z` tags. A `vX.Y.Z-rc.N` tag is a pre-release: its GitHub Release is marked as such and takes the `X.Y.Z` section. While the major version is 0, a minor may break the command line's usage.
+- The connector contract has its own version, `MAJOR.MINOR`, described in [docs/contract.md](https://github.com/MorganKryze/HDDataTracker/blob/main/docs/contract.md). Each version section below says which contract this core speaks. A contract minor needs at least a HDDataTracker minor; a contract major needs a HDDataTracker major, from 1.0 on.
 
 ## [Unreleased]
 
-Contrat des connecteurs : 1.0.
+Connector contract: 1.0.
 
-### Ajouté
+### Added
 
-- Le contrat des connecteurs, version 1.0, dans [docs/contract.md](https://github.com/MorganKryze/HDDataTracker/blob/main/docs/contract.md) : un connecteur est un programme indépendant, dans n'importe quel langage, qui répond à `describe`, `search` et `get`, une annonce JSON par ligne, avec des codes de sortie et des bornes fixés.
-- Le paquet Go `contract`, qui lit et valide la description d'un connecteur, ses critères et ses annonces, et refuse en français, en nommant le champ fautif, tout ce qui sort du contrat.
-- Un lanceur borné : délai par opération, taille et nombre de lignes plafonnés, environnement réduit aux variables que le connecteur déclare sous son préfixe, arrêt de tout le groupe de processus à l'expiration ou sur un signal.
-- La commande `hddatatracker connector check <chemin>`, qui passe un connecteur par chaque opération du contrat et rend un verdict. L'option `--criteria` lit les critères dans un fichier JSON. Elle sort avec 0 si le connecteur est conforme, 1 sinon, 130 si elle est interrompue.
-- La commande `hddatatracker version`, qui affiche la version de HDDataTracker et celle du contrat. Un binaire installé par `go install` affiche la version de son module.
-- Deux modèles de connecteur conformes, sans réseau ni clé : en Go, et en Python 3.11 ou plus avec la seule bibliothèque standard.
-- L'index du hub, `hub/index.json`, au format 1 : la liste des connecteurs connus, lue comme une donnée.
-- La ligne de commande en français : aide, options, erreurs et commandes inconnues.
-- La CI (Go et Python), CodeQL et Dependabot ; `make check-templates` vérifie les deux modèles avec la ligne de commande.
-- La publication des versions : `make dist` construit les binaires de darwin et linux, en amd64 et arm64, avec leur `SHA256SUMS` ; `make release-check` vérifie une version avant son tag ; un tag `vX.Y.Z` publie la GitHub Release avec ses binaires, leurs sommes et une attestation de provenance. [docs/releasing.md](https://github.com/MorganKryze/HDDataTracker/blob/main/docs/releasing.md) décrit les étapes.
+- The connector contract, version 1.0, in [docs/contract.md](https://github.com/MorganKryze/HDDataTracker/blob/main/docs/contract.md): a connector is a standalone program, in any language, that answers `describe`, `search` and `get`, one JSON listing per line, with fixed exit codes and bounds.
+- The Go `contract` package, which reads and validates a connector's description, its criteria and its listings, and refuses anything that leaves the contract, naming the faulty field.
+- A bounded runner: timeout per operation, capped size and number of lines, environment reduced to the variables the connector declares under its prefix, the whole process group stopped on expiry or on a signal.
+- The `hddatatracker connector check <path>` command, which runs a connector through each operation of the contract and gives a verdict. The `--criteria` option reads the criteria from a JSON file. It exits with 0 if the connector conforms, 1 otherwise, 130 if it is interrupted.
+- The `hddatatracker version` command, which prints the version of HDDataTracker and the contract's. A binary installed with `go install` prints its module's version.
+- Two conforming connector templates, without network or key: in Go, and in Python 3.11 or later with the standard library only.
+- The hub index, `hub/index.json`, in format 1: the list of known connectors, read as data.
+- The command line in English, in its own words: help, options, errors and unknown commands. Messages are not part of the contract: rewording them leaves the contract at 1.0.
+- CI (Go and Python), CodeQL and Dependabot; `make check-templates` checks both templates with the command line.
+- Version releases: `make dist` builds the binaries for darwin and linux, on amd64 and arm64, with their `SHA256SUMS`; `make release-check` checks a version before its tag; a `vX.Y.Z` tag publishes the GitHub Release with its binaries, their sums and a provenance attestation. [docs/releasing.md](https://github.com/MorganKryze/HDDataTracker/blob/main/docs/releasing.md) describes the steps.
 
 [Unreleased]: https://github.com/MorganKryze/HDDataTracker/commits/main

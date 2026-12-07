@@ -1,31 +1,31 @@
-# Sécurité
+# Security
 
-HDDataTracker lance des programmes tiers, les connecteurs, et traite leur sortie comme une entrée non fiable.
-Une faille dans le cœur, ou un connecteur qui se comporte en hostile, se signale en privé, jamais dans une issue publique.
+HDDataTracker runs third party programs, the connectors, and treats their output as untrusted input.
+A vulnerability in the core, or a connector that behaves in a hostile way, is reported in private, never in a public issue.
 
-## Signaler
+## Report
 
-Par le signalement privé de GitHub : onglet **Security** du dépôt, puis **Report a vulnerability** ([lien direct](https://github.com/MorganKryze/HDDataTracker/security/advisories/new)).
+Through GitHub's private reporting: the repository's **Security** tab, then **Report a vulnerability** ([direct link](https://github.com/MorganKryze/HDDataTracker/security/advisories/new)).
 
-Le signalement dit, autant que possible :
+The report says, as far as possible:
 
-- la version ou le commit concerné (`hddatatracker version`) ;
-- ce qui se passe et ce qui devrait se passer ;
-- de quoi le reproduire : un connecteur minimal, une ligne d'annonce, des critères.
+- the version or commit concerned (`hddatatracker version`);
+- what happens and what should happen;
+- how to reproduce it: a minimal connector, a listing line, criteria.
 
-La réponse arrive dans l'avis privé ouvert par le signalement. Le correctif et l'avis public y sont préparés ensemble, avec le crédit de la personne qui a signalé si elle le souhaite.
+The answer comes in the private advisory the report opens. The fix and the public advisory are prepared there together, crediting the reporter if they wish.
 
-## Ce qui compte comme une faille
+## What counts as a vulnerability
 
-- Une annonce qui passe la validation alors que le [contrat](docs/contract.md) la refuse : caractère invisible, adresse non https, montant hors bornes.
-- Un connecteur qui dépasse une borne sans être arrêté : délai, taille de sortie, processus qui survivent à l'arrêt.
-- Une variable d'environnement transmise à un connecteur qui ne l'a pas déclarée, ou la valeur d'une clé écrite quelque part.
-- Un connecteur listé dans [`hub/index.json`](hub/index.json) qui collecte des données, exécute autre chose que sa recherche ou ment sur ce qu'il fait. Son entrée est retirée du hub dès le signalement confirmé.
+- A listing that passes validation although the [contract](docs/contract.md) refuses it: invisible character, non https address, amount out of bounds.
+- A connector that exceeds a bound without being stopped: timeout, output size, processes that survive the stop.
+- An environment variable passed to a connector that did not declare it, or the value of a key written anywhere.
+- A connector listed in [`hub/index.json`](hub/index.json) that collects data, runs something other than its search or lies about what it does. Its entry is removed from the hub as soon as the report is confirmed.
 
-## Ce qui n'en est pas une
+## What does not
 
-L'isolation des secrets s'arrête à l'utilisateur courant : un processus lancé par le même utilisateur peut lire l'environnement de son parent. Le contrat le dit, dans « Environnement transmis » : l'environnement minimal évite qu'un connecteur maladroit reçoive une clé qui ne lui est pas destinée, il n'arrête pas un connecteur hostile. N'installer que des connecteurs dont on a lu le code.
+Secret isolation stops at the current user: a process started by the same user can read its parent's environment. The contract says so, in "Environment passed on": the minimal environment keeps a clumsy connector from receiving a key not meant for it, it does not stop a hostile connector. Only install connectors whose code you have read.
 
-## Versions suivies
+## Supported versions
 
-Seule la branche `main` reçoit des correctifs de sécurité tant qu'aucune version n'est publiée.
+Only the `main` branch receives security fixes while no version is released.

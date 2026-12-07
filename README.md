@@ -2,41 +2,41 @@
 
 # HDDataTracker
 
-**Des disques durs de plusieurs boutiques, comparés au prix par To livraison comprise.**
+**Hard drives from several shops, compared by price per TB, shipping included.**
 
 [![CI](https://github.com/MorganKryze/HDDataTracker/actions/workflows/ci.yml/badge.svg)](https://github.com/MorganKryze/HDDataTracker/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/MorganKryze/HDDataTracker/actions/workflows/codeql.yml/badge.svg)](https://github.com/MorganKryze/HDDataTracker/actions/workflows/codeql.yml)
-[![Licence : MIT](https://img.shields.io/badge/licence-MIT-1F4FA8.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-1F4FA8.svg)](LICENSE)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](go.mod)
-[![Contrat des connecteurs](https://img.shields.io/badge/contrat%20des%20connecteurs-1.0-1B2230.svg)](docs/contract.md)
+[![Connector contract](https://img.shields.io/badge/connector%20contract-1.0-1B2230.svg)](docs/contract.md)
 
 </div>
 
-Remplacer les disques d'un NAS, c'est comparer des annonces qui ne se ressemblent pas : prix avec ou sans livraison, état noté en texte libre, capacité cachée dans le titre, technologie d'enregistrement rarement donnée.
-HDDataTracker ramène ces annonces à une même forme pour les comparer au prix par To et suivre celles qu'on met de côté jusqu'à l'achat.
+Replacing the drives of a NAS means comparing listings that look nothing alike: price with or without shipping, condition given as free text, capacity hidden in the title, recording technology rarely stated.
+HDDataTracker brings these listings to one shape, to compare them by price per TB and track the ones you set aside until you buy.
 
-Chaque boutique passe par un connecteur : un programme indépendant, écrit dans n'importe quel langage, que HDDataTracker lance et dont il valide chaque annonce. Ajouter une boutique ne touche pas au cœur.
-
-> [!NOTE]
-> Le projet démarre. Sur `main` aujourd'hui : le contrat des connecteurs, sa vérification et deux modèles. La recherche, la comparaison et le suivi sont en cours (voir la [feuille de route](#feuille-de-route)).
-
-## Ce qui marche aujourd'hui
-
-- **Le [contrat des connecteurs, version 1.0](docs/contract.md)** : opérations `describe`, `search` et `get`, critères en JSON sur stdin, une annonce JSON par ligne sur stdout, codes de sortie.
-- **La validation de chaque annonce** : champs obligatoires, montants entiers en centimes, adresses https, texte sans caractère invisible. Une ligne invalide est écartée avec sa raison, les autres sont gardées.
-- **Un lanceur borné** : délai par opération, sortie plafonnée, environnement minimal, arrêt du connecteur et de tous ses processus.
-- **`hddatatracker connector check`**, qui dit si un connecteur respecte le contrat, et pourquoi pas.
-- **Deux modèles de connecteur conformes**, [en Go](connectors/template-go/README.md) et [en Python](connectors/template-python/README.md), sans réseau ni clé.
-- **Le hub**, [`hub/index.json`](hub/index.json) : la liste des connecteurs publiés, vide pour l'instant.
-
-## Installer
+Each shop goes through a connector: a standalone program, written in any language, that HDDataTracker runs and whose every listing it validates. Adding a shop does not touch the core.
 
 > [!NOTE]
-> Aucune version n'est encore publiée. En attendant la 0.1.0, installer avec Go ou construire depuis les sources (voir « Démarrage rapide »).
+> The project is starting. On `main` today: the connector contract, its check and two templates. Search, comparison and tracking are in progress (see the [roadmap](#roadmap)).
 
-### Binaire publié
+## What works today
 
-Chaque version publie sur [GitHub Releases](https://github.com/MorganKryze/HDDataTracker/releases) un binaire pour macOS et Linux, en amd64 et arm64, avec le fichier `SHA256SUMS`. Exemple pour la 0.1.0 sur un Mac Apple Silicon (remplacer `darwin-arm64` par `darwin-amd64`, `linux-amd64` ou `linux-arm64`) :
+- **The [connector contract, version 1.0](docs/contract.md)**: operations `describe`, `search` and `get`, criteria as JSON on stdin, one JSON listing per line on stdout, exit codes.
+- **Validation of every listing**: required fields, integer amounts in cents, https addresses, text without invisible characters. An invalid line is rejected with its reason, the others are kept.
+- **A bounded runner**: timeout per operation, capped output, minimal environment, the connector and all its processes stopped.
+- **`hddatatracker connector check`**, which says whether a connector follows the contract, and why not.
+- **Two conforming connector templates**, [in Go](connectors/template-go/README.md) and [in Python](connectors/template-python/README.md), without network or key.
+- **The hub**, [`hub/index.json`](hub/index.json): the list of published connectors, empty for now.
+
+## Install
+
+> [!NOTE]
+> No version is released yet. Until 0.1.0, install with Go or build from source (see "Quick start").
+
+### Released binary
+
+Each version publishes on [GitHub Releases](https://github.com/MorganKryze/HDDataTracker/releases) a binary for macOS and Linux, on amd64 and arm64, with the `SHA256SUMS` file. Example for 0.1.0 on an Apple Silicon Mac (replace `darwin-arm64` with `darwin-amd64`, `linux-amd64` or `linux-arm64`):
 
 ```sh
 v=0.1.0; bin=hddatatracker-darwin-arm64
@@ -47,21 +47,21 @@ chmod +x "$bin" && sudo mv "$bin" /usr/local/bin/hddatatracker
 hddatatracker version
 ```
 
-`shasum` doit répondre `OK` : sinon, ne pas lancer le binaire. Chaque fichier porte aussi une attestation de provenance, vérifiable avec `gh attestation verify "$bin" --repo MorganKryze/HDDataTracker`.
+`shasum` must answer `OK`: otherwise, do not run the binary. Each file also carries a provenance attestation, which `gh attestation verify "$bin" --repo MorganKryze/HDDataTracker` checks.
 
-### Avec Go
+### With Go
 
-Il faut Go dans la version de `go.mod` :
+You need Go at the version in `go.mod`:
 
 ```sh
 go install github.com/MorganKryze/HDDataTracker/cmd/hddatatracker@latest
 ```
 
-Le binaire est écrit dans `$(go env GOPATH)/bin`, et `hddatatracker version` affiche la version installée.
+The binary goes to `$(go env GOPATH)/bin`, and `hddatatracker version` prints the installed version.
 
-## Démarrage rapide
+## Quick start
 
-Il faut Go 1.27 et `make` ; `python3` 3.11 au moins pour le modèle Python.
+You need Go 1.27 and `make`; `python3` 3.11 or later for the Python template.
 
 ```sh
 git clone https://github.com/MorganKryze/HDDataTracker.git
@@ -71,67 +71,67 @@ make build
 ```
 
 ```text
-describe        OK     template-python 0.1.0, boutique "Boutique d'exemple", contrat 1.0, sans clé
-search          OK     annonces valides : 3
-get             OK     lecture de "exemple-1"
-get id inconnu  OK     code 3 reçu
-Verdict : conforme au contrat 1.0
+describe        OK     template-python 0.1.0, shop "Example shop", contract 1.0, no key
+search          OK     valid listings: 3
+get             OK     reading "example-1"
+get unknown id  OK     code 3 received
+Verdict: conforms to contract 1.0
 ```
 
-La vérification lance chaque opération du contrat dans l'ordre et s'arrête à la première étape ratée, dont elle donne la raison. `--criteria <fichier>` remplace les critères de recherche par défaut ; `make check-templates` vérifie les deux modèles d'un coup.
+The check runs each operation of the contract in order and stops at the first failed step, with its reason. `--criteria <file>` replaces the default search criteria; `make check-templates` checks both templates at once.
 
-## Comment marchent les connecteurs
+## How connectors work
 
-HDDataTracker lance le connecteur sans shell, avec l'opération en premier argument :
+HDDataTracker starts the connector without a shell, with the operation as its first argument:
 
-| Opération | Entrée (stdin) | Sortie (stdout) | Délai |
+| Operation | Input (stdin) | Output (stdout) | Timeout |
 | --- | --- | --- | --- |
-| `describe` | rien | nom, version, boutique, critères appliqués, variables requises | 10 s |
-| `search` | un objet JSON de critères | une annonce JSON par ligne | 60 s |
-| `get` | `{"id": "..."}` | une annonce, ou le code 3 si elle a disparu | 20 s |
+| `describe` | nothing | name, version, shop, criteria applied, required variables | 10 s |
+| `search` | a JSON object of criteria | one JSON listing per line | 60 s |
+| `get` | `{"id": "..."}` | one listing, or code 3 if it is gone | 20 s |
 
-Tout ce qu'écrit un connecteur est traité comme une entrée non fiable. Un connecteur ne reçoit que les variables d'environnement qu'il déclare, et aucune pour `describe`.
-Les champs, les bornes, les codes de sortie et les règles de version sont dans [docs/contract.md](docs/contract.md).
+Everything a connector writes is treated as untrusted input. A connector receives only the environment variables it declares, and none for `describe`.
+Fields, bounds, exit codes and version rules are in [docs/contract.md](docs/contract.md).
 
-## Écrire son connecteur
+## Write your own connector
 
-1. Copier un modèle, [Go](connectors/template-go/README.md) ou [Python](connectors/template-python/README.md), dans son propre dépôt.
-2. Remplacer les annonces d'exemple par l'appel à la boutique.
-3. Lancer `hddatatracker connector check` jusqu'au verdict « conforme ».
-4. Ouvrir une pull request qui ajoute une entrée à [`hub/index.json`](hub/index.json).
+1. Copy a template, [Go](connectors/template-go/README.md) or [Python](connectors/template-python/README.md), into your own repository.
+2. Replace the sample listings with the call to the shop.
+3. Run `hddatatracker connector check` until the verdict says it conforms.
+4. Open a pull request that adds an entry to [`hub/index.json`](hub/index.json).
 
-Le guide pas à pas : [docs/connectors.md](docs/connectors.md).
+The step by step guide: [docs/connectors.md](docs/connectors.md).
 
 ## Documentation
 
-| Besoin | Pages |
+| Need | Pages |
 | --- | --- |
-| Écrire un connecteur | [Écrire un connecteur](docs/connectors.md), [Contrat des connecteurs](docs/contract.md), [modèle Go](connectors/template-go/README.md), [modèle Python](connectors/template-python/README.md) |
-| Suivre les versions | [Journal des versions](CHANGELOG.md), [Publier une version](docs/releasing.md) |
-| Participer | [Contribuer](CONTRIBUTING.md), [Sécurité](SECURITY.md) |
+| Write a connector | [Writing a connector](docs/connectors.md), [Connector contract](docs/contract.md), [Go template](connectors/template-go/README.md), [Python template](connectors/template-python/README.md) |
+| Follow the versions | [Changelog](CHANGELOG.md), [Releasing a version](docs/releasing.md) |
+| Take part | [Contributing](CONTRIBUTING.md), [Security](SECURITY.md) |
 
-[docs/README.md](docs/README.md) liste chaque page avec une ligne sur chacune.
+[docs/README.md](docs/README.md) lists every page with one line on each.
 
-## Feuille de route
+## Roadmap
 
-Rien de ce qui suit n'est encore sur `main`.
+Nothing below is on `main` yet.
 
-| Fonction | État |
+| Feature | State |
 | --- | --- |
-| Connecteur eBay (API Browse, eBay France) | en cours |
-| Recherche : index local des annonces, filtres, prix par To livraison comprise | en cours |
-| Interface web locale et API REST sur 127.0.0.1 | prévu |
-| Comparaison de configurations de NAS, au prix par To utile | prévu |
-| Kanban des annonces suivies, piloté pareil depuis la CLI, l'API et le web | prévu |
-| Suivi des prix et indice de fiabilité par modèle | prévu |
-| Alertes par ntfy | prévu |
+| eBay connector (Browse API, eBay France) | in progress |
+| Search: local listing index, filters, price per TB shipping included | in progress |
+| Local web interface and REST API on 127.0.0.1 | planned |
+| NAS configuration comparison, by price per usable TB | planned |
+| Kanban of tracked listings, driven the same way from the CLI, the API and the web | planned |
+| Price tracking and a reliability score per model | planned |
+| Alerts through ntfy | planned |
 
-## Contribuer
+## Contributing
 
-Issues et pull requests sont bienvenues : [CONTRIBUTING.md](CONTRIBUTING.md) dit comment construire, tester et écrire un commit. Une faille, ou un connecteur au comportement hostile, se signale en privé : voir [SECURITY.md](SECURITY.md).
+Issues and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) says how to build, test and write a commit. A vulnerability, or a connector that behaves in a hostile way, is reported in private: see [SECURITY.md](SECURITY.md).
 
-## Licence
+## License
 
 [MIT](LICENSE).
 
-Colophon : conçu et développé avec l'aide de Claude Code.
+Colophon: designed and built with the help of Claude Code.
