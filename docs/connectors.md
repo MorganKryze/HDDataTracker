@@ -1,50 +1,50 @@
-# Écrire un connecteur
+# Writing a connector
 
-Un connecteur ajoute une boutique à HDDataTracker sans toucher au cœur.
-Cette page suit le chemin d'un auteur : partir d'un modèle, le brancher sur la boutique, le vérifier, le publier dans le hub.
-Les règles exactes sont dans le [contrat](contract.md) ; en cas de doute, c'est lui qui tranche.
+A connector adds a shop to HDDataTracker without touching the core.
+This page follows an author's path: start from a template, wire it to the shop, check it, publish it in the hub.
+The exact rules are in the [contract](contract.md); when in doubt, the contract decides.
 
-## Choisir un modèle
+## Pick a template
 
-| Modèle | Prérequis | Point de départ |
+| Template | Requirements | Starting point |
 | --- | --- | --- |
-| [Go](../connectors/template-go/README.md) | Go 1.27 | `main.go`, un binaire à construire ; ses tests valident les sorties avec le paquet `contract` du cœur |
-| [Python](../connectors/template-python/README.md) | Python 3.11 au moins, bibliothèque standard seule | `connector.py`, un fichier exécutable sans dépendance |
+| [Go](../connectors/template-go/README.md) | Go 1.27 | `main.go`, a binary to build; its tests validate the output with the core's `contract` package |
+| [Python](../connectors/template-python/README.md) | Python 3.11 or later, standard library only | `connector.py`, one executable file with no dependency |
 
-Les deux renvoient les trois mêmes annonces d'exemple, sans réseau ni clé, et appliquent les critères `query`, `capacity_gb_min`, `capacity_gb_max`, `conditions`, `max_price` et `limit`.
-Un autre langage convient aussi : le cœur ne lance qu'un exécutable qui lit stdin et écrit stdout.
+Both return the same three sample listings, without network or key, and apply the criteria `query`, `capacity_gb_min`, `capacity_gb_max`, `conditions`, `max_price` and `limit`.
+Another language works too: the core only runs an executable that reads stdin and writes stdout.
 
-## Brancher la boutique
+## Wire the shop
 
-1. Copier le dossier du modèle dans un nouveau dépôt.
-2. Changer le nom, la version et la boutique en tête du fichier. Le nom tient en minuscules, chiffres et tirets, 40 caractères au plus.
-3. Remplacer les annonces d'exemple par l'appel à la boutique dans `search` et `get` : les commentaires du modèle marquent l'endroit.
-4. Déclarer dans `criteria` les seuls critères appliqués, et dans `env` les clés nécessaires, sous le préfixe du connecteur (`ma-boutique` déclare `MA_BOUTIQUE_API_KEY`).
+1. Copy the template folder into a new repository.
+2. Change the name, the version and the shop at the top of the file. The name holds lowercase letters, digits and hyphens, 40 characters at most.
+3. Replace the sample listings with the call to the shop in `search` and `get`: the template's comments mark the spot.
+4. Declare in `criteria` only the criteria you apply, and in `env` the keys you need, under the connector's prefix (`my-shop` declares `MY_SHOP_API_KEY`).
 
-Les règles qui font le plus souvent refuser un connecteur :
+The rules that most often get a connector refused:
 
-- un montant décimal au lieu d'un entier en centimes (`18990`, pas `189.90`) ;
-- une livraison inconnue écrite `0` au lieu de `null` : `0` veut dire gratuite ;
-- un code 3 rendu sur une erreur réseau : seul un `get` dont la boutique dit que l'annonce n'existe plus sort avec 3 ;
-- une clé, un jeton ou la valeur d'une variable écrits sur stderr ;
-- un `describe` qui exige une clé : il doit répondre sans aucune variable.
+- a decimal amount instead of an integer in cents (`18990`, not `189.90`);
+- an unknown shipping written `0` instead of `null`: `0` means free;
+- a code 3 returned on a network error: only a `get` for which the shop says the listing no longer exists exits with 3;
+- a key, a token or the value of a variable written to stderr;
+- a `describe` that requires a key: it must answer without any variable.
 
-## Vérifier
+## Check
 
 ```sh
-hddatatracker connector check <chemin>
+hddatatracker connector check <path>
 ```
 
-La vérification lance `describe`, `search`, `get`, puis `get` d'un id inconnu, et s'arrête à la première étape ratée en donnant la raison.
-Par défaut, elle cherche 5 annonces « disque dur NAS » livrables en France ; `--criteria <fichier>` fournit d'autres critères, utiles quand la boutique demande une requête précise.
-Un connecteur qui a besoin d'une clé la lit dans l'environnement : la vérification nomme chaque variable déclarée et dit si elle est posée, sans jamais en afficher la valeur.
+The check runs `describe`, `search`, `get`, then `get` with an unknown id, and stops at the first failed step with its reason.
+By default it searches for 5 "NAS hard drive" listings shippable to France; `--criteria <file>` gives other criteria, useful when the shop needs a precise query.
+A connector that needs a key reads it from the environment: the check names each declared variable and says whether it is set, never showing its value.
 
-## Publier dans le hub
+## Publish in the hub
 
-Le hub, [`hub/index.json`](../hub/index.json), liste les connecteurs connus. Le cœur n'y télécharge ni n'exécute rien : c'est une donnée.
+The hub, [`hub/index.json`](../hub/index.json), lists the known connectors. The core neither downloads nor runs anything from it: it is data.
 
-1. Publier le connecteur dans son propre dépôt, avec un README qui dit comment le construire et quelles variables il attend.
-2. Obtenir le verdict « conforme au contrat 1.0 ».
-3. Ouvrir une pull request sur HDDataTracker qui ajoute une seule entrée à `hub/index.json`, sous la forme décrite dans le [contrat](contract.md#publication-dans-le-hub).
+1. Publish the connector in its own repository, with a README that says how to build it and which variables it expects.
+2. Get the verdict "conforms to contract 1.0".
+3. Open a pull request on HDDataTracker that adds a single entry to `hub/index.json`, in the shape described in the [contract](contract.md#publishing-in-the-hub).
 
-`go test ./internal/hub` relit l'index : une clé inconnue, un nom en double ou une adresse qui n'est pas en https font échouer le test, et donc la CI de la pull request.
+`go test ./internal/hub` reads the index back: an unknown key, a duplicate name or an address that is not https fails the test, and so the pull request's CI.

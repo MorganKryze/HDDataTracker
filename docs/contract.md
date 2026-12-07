@@ -1,179 +1,179 @@
-# Contrat des connecteurs, version 1.0
+# Connector contract, version 1.0
 
-Un connecteur est un programme indépendant, écrit dans n'importe quel langage, que HDDataTracker lance pour chercher des annonces de disques durs dans une boutique.
-Ce document dit ce que le connecteur reçoit, ce qu'il renvoie et ce que le cœur accepte.
-Le cœur traite tout ce qu'un connecteur écrit comme une entrée non fiable : délai, sortie bornée, environnement minimal, chaque annonce validée.
-Version du contrat : `1.0`. Un connecteur 1.x est accepté par tout cœur 1.x.
+A connector is a standalone program, written in any language, that HDDataTracker runs to search a shop for hard drive listings.
+This document says what the connector receives, what it returns and what the core accepts.
+The core treats everything a connector writes as untrusted input: timeout, bounded output, minimal environment, every listing validated.
+Contract version: `1.0`. A 1.x connector is accepted by any 1.x core.
 
-## Opérations
+## Operations
 
-Le connecteur reçoit l'opération en premier argument. Il lit son entrée sur stdin, écrit sa réponse sur stdout et réserve stderr à un texte libre pour l'humain.
+The connector receives the operation as its first argument. It reads its input on stdin, writes its answer on stdout and keeps stderr for free text meant for a human.
 
-| Opération | Appel | Entrée (stdin) | Sortie (stdout) | Délai |
+| Operation | Call | Input (stdin) | Output (stdout) | Timeout |
 | --- | --- | --- | --- | --- |
-| se présenter | `<connecteur> describe` | rien | un objet JSON : `contract` (`"1.0"`), `name`, `version`, `shop`, `criteria` (clés comprises), `env` (variables requises), `limits` (débit par jour, résultats max) | 10 s |
-| chercher | `<connecteur> search` | un objet JSON de critères | une annonce JSON par ligne, zéro ligne si rien | 60 s |
-| lire par id | `<connecteur> get` | `{"id": "..."}` | exactement une annonce, ou rien avec le code 3 si elle a disparu | 20 s |
+| introduce itself | `<connector> describe` | nothing | a JSON object: `contract` (`"1.0"`), `name`, `version`, `shop`, `criteria` (keys understood), `env` (required variables), `limits` (requests per day, max results) | 10 s |
+| search | `<connector> search` | a JSON object of criteria | one JSON listing per line, zero lines if nothing | 60 s |
+| read by id | `<connector> get` | `{"id": "..."}` | exactly one listing, or nothing with code 3 if it is gone | 20 s |
 
-Toutes les opérations sont obligatoires. `get` sert au suivi du prix d'une annonce déjà vue.
+Every operation is required. `get` serves to track the price of a listing already seen.
 
-### Réponse de `describe`
+### Answer to `describe`
 
 ```json
 {
   "contract": "1.0",
-  "name": "ma-boutique",
+  "name": "my-shop",
   "version": "0.1.0",
-  "shop": "Ma boutique",
+  "shop": "My shop",
   "criteria": ["query", "capacity_gb_min", "limit"],
-  "env": [{"name": "MA_BOUTIQUE_API_KEY", "required": true}],
+  "env": [{"name": "MY_SHOP_API_KEY", "required": true}],
   "limits": {"requests_per_day": 5000, "max_results": 1000}
 }
 ```
 
-- `contract` : version du contrat parlée, de la forme `1.x`. Une autre majeure ou une version illisible fait refuser le connecteur.
-- `name` : minuscules, chiffres et tirets, 40 caractères au plus, sans tiret en tête ni deux tirets de suite.
-- `version`, `shop` : texte non vide, qui ne soit pas fait seulement d'espaces.
-- `criteria` : les clés de critères que le connecteur applique, parmi celles de la section suivante.
-- `env` : les variables d'environnement dont le connecteur a besoin. Noms en `A-Z`, `0-9` et `_`, une lettre en tête. Chaque nom commence par le préfixe du connecteur, son nom en majuscules où les tirets deviennent des tirets bas, suivi d'un tiret bas : `ebay` déclare `EBAY_CLIENT_ID`, `ma-boutique` déclare `MA_BOUTIQUE_API_KEY`. Une variable sans ce préfixe fait refuser le connecteur. `PATH`, `HOME`, `TMPDIR`, `LANG` et `LC_ALL` ne se déclarent pas : elles sont toujours transmises.
-- `limits` : entiers positifs ou nuls, facultatifs.
+- `contract`: the contract version spoken, of the form `1.x`. Another major version or an unreadable version gets the connector refused.
+- `name`: lowercase letters, digits and hyphens, 40 characters at most, no leading hyphen and no two hyphens in a row.
+- `version`, `shop`: non empty text, not made only of spaces.
+- `criteria`: the criteria keys the connector applies, among those of the next section.
+- `env`: the environment variables the connector needs. Names in `A-Z`, `0-9` and `_`, starting with a letter. Each name starts with the connector's prefix, its name in capitals with hyphens turned into underscores, followed by an underscore: `ebay` declares `EBAY_CLIENT_ID`, `my-shop` declares `MY_SHOP_API_KEY`. A variable without this prefix gets the connector refused. `PATH`, `HOME`, `TMPDIR`, `LANG` and `LC_ALL` are not declared: they are always passed on.
+- `limits`: optional integers, zero or more.
 
-`describe` tourne sans aucune variable déclarée : un connecteur doit pouvoir se présenter sans clé.
+`describe` runs without any declared variable: a connector must be able to introduce itself without a key.
 
-## Critères
+## Criteria
 
-La recherche reçoit un objet JSON sur stdin. Tous les critères sont facultatifs. Un connecteur ignore les clés qu'il ne comprend pas et déclare dans `describe` celles qu'il applique.
+The search receives a JSON object on stdin. Every criterion is optional. A connector ignores the keys it does not understand and declares in `describe` the ones it applies.
 
-| Clé | Valeur |
+| Key | Value |
 | --- | --- |
-| `query` | texte libre, 200 caractères au plus |
-| `capacity_gb_min`, `capacity_gb_max` | entiers en Go, le minimum ne dépasse pas le maximum |
-| `form_factor` | `3.5` ou `2.5` |
-| `interface` | `sata` ou `sas` |
-| `class` | `nas`, `enterprise` ou `desktop` |
-| `brands` | liste de marques |
-| `conditions` | liste parmi `new`, `refurbished`, `used` |
-| `max_price` | `{"amount": <centimes>, "currency": "EUR"}` |
-| `ship_to` | code pays ISO 3166 en deux majuscules ; le cœur envoie `FR` par défaut |
-| `limit` | nombre d'annonces voulues, de 1 à 1 000 ; le connecteur pagine lui-même |
+| `query` | free text, 200 characters at most |
+| `capacity_gb_min`, `capacity_gb_max` | integers in GB, the minimum does not exceed the maximum |
+| `form_factor` | `3.5` or `2.5` |
+| `interface` | `sata` or `sas` |
+| `class` | `nas`, `enterprise` or `desktop` |
+| `brands` | list of brands |
+| `conditions` | list among `new`, `refurbished`, `used` |
+| `max_price` | `{"amount": <cents>, "currency": "EUR"}` |
+| `ship_to` | ISO 3166 country code in two capitals; the core sends `FR` by default |
+| `limit` | number of listings wanted, from 1 to 1,000; the connector pages by itself |
 
-Le cœur refuse des critères invalides avant de lancer le connecteur.
+The core refuses invalid criteria before it starts the connector.
 
-Exemple : `{"query": "disque dur NAS", "capacity_gb_min": 12000, "ship_to": "FR", "limit": 50}`
+Example: `{"query": "NAS hard drive", "capacity_gb_min": 12000, "ship_to": "FR", "limit": 50}`
 
-## Annonce
+## Listing
 
-Une annonce est un objet JSON sur une seule ligne. Les champs inconnus sont ignorés.
+A listing is a JSON object on a single line. Unknown fields are ignored.
 
-| Champ | Obligatoire | Règle |
+| Field | Required | Rule |
 | --- | --- | --- |
-| `id` | oui | identifiant de la boutique, 256 octets au plus (le caractère `\|` est admis) |
-| `title` | oui | 500 caractères au plus |
-| `url` | oui | adresse https absolue, 2 048 octets au plus. Hôte en lettres ASCII, chiffres, tirets et points (un nom international s'écrit en punycode `xn--`), aucun identifiant avant l'hôte, port de 1 à 65 535 |
-| `price` | oui | `{"amount": <centimes, entier > 0>, "currency": "EUR"}` |
-| `shipping` | non | même forme, `0` = gratuite, `null` ou absent = inconnue vers le pays demandé |
-| `condition` | oui | `new`, `refurbished`, `used`, `unknown` |
-| `condition_text`, `brand`, `model` | non | texte libre de la boutique, 500 caractères au plus |
-| `seller` | non | `name`, `feedback_percent` (0 à 100), `feedback_count` |
-| `availability` | non | `in_stock`, `limited`, `out_of_stock`, `unknown` |
-| `buying_format` | non | `fixed_price`, `auction` |
-| `capacity_gb`, `form_factor`, `interface`, `item_country`, `ends_at` | non | indices structurés ; le cœur les recalcule depuis le titre s'ils manquent |
+| `id` | yes | the shop's identifier, 256 bytes at most (the `\|` character is allowed) |
+| `title` | yes | 500 characters at most |
+| `url` | yes | absolute https address, 2,048 bytes at most. Host in ASCII letters, digits, hyphens and dots (an international name is written in punycode `xn--`), no credentials before the host, port from 1 to 65,535 |
+| `price` | yes | `{"amount": <cents, integer > 0>, "currency": "EUR"}` |
+| `shipping` | no | same shape, `0` = free, `null` or absent = unknown to the requested country |
+| `condition` | yes | `new`, `refurbished`, `used`, `unknown` |
+| `condition_text`, `brand`, `model` | no | the shop's free text, 500 characters at most |
+| `seller` | no | `name`, `feedback_percent` (0 to 100), `feedback_count` |
+| `availability` | no | `in_stock`, `limited`, `out_of_stock`, `unknown` |
+| `buying_format` | no | `fixed_price`, `auction` |
+| `capacity_gb`, `form_factor`, `interface`, `item_country`, `ends_at` | no | structured hints; the core works them out from the title when they are missing |
 
-Précisions :
+Details:
 
-- `id`, `title` et `seller.name`, quand le vendeur est donné, ne sont ni vides ni faits seulement d'espaces.
-- Les montants sont des entiers en centimes, jamais des nombres décimaux : `189.90` s'écrit `18990`. Un montant va de 1 (0 pour `shipping`) à 1 000 000 000 centimes. La devise est un code ISO 4217 en trois majuscules.
-- `capacity_gb` est un entier en Go, `form_factor` et `interface` prennent les valeurs des critères, `item_country` est un code pays ISO 3166 en deux majuscules, `ends_at` une date RFC 3339 (`2026-12-31T10:00:00Z`).
+- `id`, `title` and `seller.name`, when the seller is given, are neither empty nor made only of spaces.
+- Amounts are integers in cents, never decimals: `189.90` is written `18990`. An amount goes from 1 (0 for `shipping`) to 1,000,000,000 cents. The currency is an ISO 4217 code in three capitals.
+- `capacity_gb` is an integer in GB, `form_factor` and `interface` take the values of the criteria, `item_country` is an ISO 3166 country code in two capitals, `ends_at` an RFC 3339 date (`2026-12-31T10:00:00Z`).
 
-Exemple :
+Example:
 
 ```json
-{"id":"a-1","title":"Seagate IronWolf 8 To","url":"https://boutique.example/a-1","price":{"amount":15900,"currency":"EUR"},"shipping":null,"condition":"used","capacity_gb":8000}
+{"id":"a-1","title":"Seagate IronWolf 8TB","url":"https://shop.example/a-1","price":{"amount":15900,"currency":"EUR"},"shipping":null,"condition":"used","capacity_gb":8000}
 ```
 
-Une ligne qui n'est pas une annonce valide est écartée, avec son numéro et sa raison, et les autres annonces sont gardées : JSON cassé, UTF-8 invalide, champ obligatoire manquant, type faux, borne dépassée, adresse non https, montant non entier ou hors bornes, valeur hors liste, id déjà reçu.
+A line that is not a valid listing is rejected, with its number and its reason, and the other listings are kept: broken JSON, invalid UTF-8, missing required field, wrong type, bound exceeded, non https address, amount not an integer or out of bounds, value outside its list, id already received.
 
-## Règle de texte
+## Text rule
 
-Les champs texte suivent une liste blanche : seuls les caractères visibles (lettres, marques, chiffres, ponctuation, symboles) et les espaces de la catégorie Unicode Zs passent. Les espaces insécables sont donc admises.
+Text fields follow an allowlist: only visible characters (letters, marks, digits, punctuation, symbols) and the spaces of the Unicode category Zs pass. No-break spaces are therefore allowed.
 
-Une ligne est écartée si un de ses textes contient :
+A line is rejected if one of its texts contains:
 
-- un caractère de contrôle (Cc), tabulation et saut de ligne compris ;
-- un format invisible (Cf) : contrôle de direction, largeur nulle, trait d'union conditionnel ;
-- un séparateur de ligne (Zl) ou de paragraphe (Zp) ;
-- un caractère d'usage privé (Co), un substitut (Cs) ou un non-caractère ;
-- un caractère graphique mais invisible : remplissage hangul (U+3164), point ignorable par défaut (U+034F), sélecteur de variante (U+FE00 à U+FE0F, U+E0100 à U+E01EF).
+- a control character (Cc), tab and newline included;
+- an invisible format character (Cf): direction control, zero width, soft hyphen;
+- a line separator (Zl) or a paragraph separator (Zp);
+- a private use character (Co), a surrogate (Cs) or a noncharacter;
+- a graphic but invisible character: hangul filler (U+3164), default ignorable code point (U+034F), variation selector (U+FE00 to U+FE0F, U+E0100 to U+E01EF).
 
-Seule exception : le sélecteur emoji U+FE0F passe, une fois, juste après un caractère visible qui n'est ni une espace, ni une marque, ni un sélecteur. Il garde l'emoji d'un titre. Une suite de sélecteurs, qui cacherait des données sous un titre d'apparence anodine, reste refusée.
+One exception: the emoji selector U+FE0F passes, once, right after a visible character that is neither a space, nor a mark, nor a selector. It keeps the emoji of a title. A run of selectors, which would hide data under a harmless looking title, stays refused.
 
-Une liste noire laisserait passer un jour un caractère invisible qui trompe l'affichage. Le prix de cette règle : un titre qui contient un caractère exotique légitime est écarté entier.
+A denylist would one day let through an invisible character that fools the display. The price of this rule: a title that holds a legitimate exotic character is rejected whole.
 
-## Codes de sortie
+## Exit codes
 
-| Code | Sens |
+| Code | Meaning |
 | --- | --- |
-| 0 | réussi |
-| 1 | erreur |
-| 2 | demande refusée (entrée invalide) |
-| 3 | annonce introuvable (`get` seulement) |
-| 4 | limite de débit atteinte |
-| 5 | non configuré, par exemple une clé absente |
+| 0 | success |
+| 1 | error |
+| 2 | request refused (invalid input) |
+| 3 | listing not found (`get` only) |
+| 4 | rate limit reached |
+| 5 | not configured, for example a missing key |
 
-Seul le code 3 de `get` dit qu'une annonce a disparu. Un délai dépassé, une erreur ou une sortie vide ne disent rien de l'annonce : elle reste suivie. Un code non nul n'est jamais lu comme un résultat complet.
+Only code 3 from `get` says a listing is gone. A timeout, an error or an empty output say nothing about the listing: it stays tracked. A non zero code is never read as a complete result.
 
-Stderr est un texte libre pour l'humain. Il ne contient jamais de clé.
+Stderr is free text for a human. It never holds a key.
 
-## Bornes par défaut
+## Default bounds
 
-| Borne | Valeur | Ce que fait le cœur |
+| Bound | Value | What the core does |
 | --- | --- | --- |
-| délai | 10 s `describe`, 60 s `search`, 20 s `get` | arrête le connecteur et tous les processus qu'il a lancés, signale un dépassement de délai, jamais un résultat vide |
-| ligne | 64 Kio | écarte la ligne et continue |
-| sortie | 8 Mio | arrête le connecteur, garde les annonces valides déjà lues, marque le résultat tronqué |
-| annonces | 1 000 par recherche | même chose |
-| stderr | 8 Kio | en garde 8 Kio au plus, vide le reste sans bloquer le connecteur |
+| timeout | 10 s `describe`, 60 s `search`, 20 s `get` | stops the connector and every process it started, reports a timeout, never an empty result |
+| line | 64 KiB | rejects the line and goes on |
+| output | 8 MiB | stops the connector, keeps the valid listings already read, marks the result truncated |
+| listings | 1,000 per search | same thing |
+| stderr | 8 KiB | keeps 8 KiB at most, drains the rest without blocking the connector |
 
-Le cœur peut régler ces bornes par appel sans changer le contrat.
+The core may tune these bounds per call without changing the contract.
 
-## Environnement transmis
+## Environment passed on
 
-Le cœur lance le connecteur sans shell, avec un environnement minimal :
+The core starts the connector without a shell, with a minimal environment:
 
-- toujours `PATH`, `HOME`, `TMPDIR`, `LANG` et `LC_ALL` ;
-- pour `search` et `get`, en plus, les variables déclarées dans `env` par `describe` ;
-- pour `describe`, aucune variable déclarée.
+- always `PATH`, `HOME`, `TMPDIR`, `LANG` and `LC_ALL`;
+- for `search` and `get`, also the variables declared in `env` by `describe`;
+- for `describe`, no declared variable.
 
-Aucune autre variable ne passe. Le cœur n'écrit jamais la valeur d'une variable, seulement son nom. L'installation d'un connecteur affiche les variables qu'il déclare.
+No other variable passes. The core never writes the value of a variable, only its name. Installing a connector shows the variables it declares.
 
-L'isolation des secrets s'arrête à l'utilisateur courant : un processus lancé par le même utilisateur peut lire l'environnement de son parent (`ps -E` sous macOS, `/proc/<pid>/environ` sous Linux). L'environnement minimal évite qu'un connecteur maladroit reçoive une clé qui ne lui est pas destinée, et rend visible ce que chacun reçoit. Il n'arrête pas un connecteur hostile.
+Secret isolation stops at the current user: a process started by the same user can read its parent's environment (`ps -E` on macOS, `/proc/<pid>/environ` on Linux). The minimal environment keeps a clumsy connector from receiving a key not meant for it, and makes visible what each one receives. It does not stop a hostile connector.
 
-## Règles de version
+## Version rules
 
-- Une version mineure (`1.1`, `1.2`) n'ajoute que des champs facultatifs. Un connecteur 1.1 reste lisible par un cœur 1.0, qui ignore ce qu'il ne connaît pas.
-- Une version majeure (`2.0`) est un changement incompatible : elle a son propre document, et le cœur refuse un connecteur dont la majeure n'est pas la sienne en nommant les deux versions.
-- La version du contrat est indépendante de celle de HDDataTracker. `hddatatracker version` affiche les deux, et chaque version de HDDataTracker dit dans le [CHANGELOG](../CHANGELOG.md) le contrat qu'elle parle. [releasing.md](releasing.md#deux-numéros) dit comment les deux numéros bougent ensemble.
+- A minor version (`1.1`, `1.2`) only adds optional fields. A 1.1 connector stays readable by a 1.0 core, which ignores what it does not know.
+- A major version (`2.0`) is an incompatible change: it has its own document, and the core refuses a connector whose major version is not its own, naming both versions.
+- The contract version is independent of HDDataTracker's. `hddatatracker version` prints both, and each HDDataTracker version says in the [CHANGELOG](../CHANGELOG.md) which contract it speaks. [releasing.md](releasing.md#two-numbers) says how the two numbers move together.
 
-## Publication dans le hub
+## Publishing in the hub
 
-Le hub est la liste des connecteurs connus, dans `hub/index.json`. C'est une donnée : le cœur ne télécharge ni n'exécute rien depuis le hub.
+The hub is the list of known connectors, in `hub/index.json`. It is data: the core neither downloads nor runs anything from the hub.
 
-Pour publier un connecteur, ouvrir une pull request qui ajoute une entrée, une seule par pull request :
+To publish a connector, open a pull request that adds one entry, a single one per pull request:
 
 ```json
 {
-  "name": "ma-boutique",
-  "repo": "https://github.com/exemple/ma-boutique-connector",
+  "name": "my-shop",
+  "repo": "https://github.com/example/my-shop-connector",
   "contract": "1.0",
-  "shop": "Ma boutique",
-  "description": "Annonces de disques durs de Ma boutique"
+  "shop": "My shop",
+  "description": "Hard drive listings from My shop"
 }
 ```
 
-`name` suit le format de `describe` et reste unique dans l'index, `repo` est une adresse https, `contract` une version lisible, `shop` un texte non vide. Avant d'ouvrir la pull request, `hddatatracker connector check <chemin>` doit déclarer le connecteur conforme.
+`name` follows the format of `describe` and stays unique in the index, `repo` is an https address, `contract` a readable version, `shop` a non empty text. Before opening the pull request, `hddatatracker connector check <path>` must say the connector conforms.
 
-## Historique
+## History
 
-| Version | Date | Changement |
+| Version | Date | Change |
 | --- | --- | --- |
-| 1.0 | 2026-12-07 | première version |
+| 1.0 | 2026-12-07 | first version |

@@ -1,17 +1,17 @@
 # Documentation
 
-Ce dossier dit comment HDDataTracker fonctionne et pourquoi.
-Le [README](../README.md) à la racine présente le projet et le démarrage rapide ; chaque modèle de connecteur a le sien.
+This folder says how HDDataTracker works and why.
+The [README](../README.md) at the root introduces the project and the quick start; each connector template has its own.
 
-| Page | Pour qui | Contenu |
+| Page | For | Content |
 | --- | --- | --- |
-| [Contrat des connecteurs](contract.md) | auteurs de connecteurs | la version 1.0 : opérations, critères, annonce, règle de texte, codes de sortie, bornes, environnement, versions, hub |
-| [Écrire un connecteur](connectors.md) | auteurs de connecteurs | partir d'un modèle, le vérifier, le publier dans le hub |
-| [Modèle Go](../connectors/template-go/README.md) | auteurs de connecteurs | construire, essayer et sortir du dépôt le modèle Go |
-| [Modèle Python](../connectors/template-python/README.md) | auteurs de connecteurs | essayer et adapter le modèle Python |
-| [Publier une version](releasing.md) | mainteneurs | préparer et publier une version de HDDataTracker |
-| [Journal des versions](../CHANGELOG.md) | tous | ce qui change d'une version à l'autre |
-| [Contribuer](../CONTRIBUTING.md) | contributeurs | construire, tester, écrire un commit |
-| [Sécurité](../SECURITY.md) | tous | signaler une faille ou un connecteur hostile |
+| [Connector contract](contract.md) | connector authors | version 1.0: operations, criteria, listing, text rule, exit codes, bounds, environment, versions, hub |
+| [Writing a connector](connectors.md) | connector authors | start from a template, check it, publish it in the hub |
+| [Go template](../connectors/template-go/README.md) | connector authors | build, try and move the Go template out of the repository |
+| [Python template](../connectors/template-python/README.md) | connector authors | try and adapt the Python template |
+| [Releasing a version](releasing.md) | maintainers | prepare and publish a version of HDDataTracker |
+| [Changelog](../CHANGELOG.md) | everyone | what changes from one version to the next |
+| [Contributing](../CONTRIBUTING.md) | contributors | build, test, write a commit |
+| [Security](../SECURITY.md) | everyone | report a vulnerability or a hostile connector |
 
-Le dossier `assets/` garde les images du dépôt, dont l'aperçu social.
+The `assets/` folder holds the repository's images, including the social preview.
