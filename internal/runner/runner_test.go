@@ -48,9 +48,11 @@ func fake(t *testing.T, body string) Connector {
 	return Connector{Path: path}
 }
 
-// testLimits sont des bornes petites pour que chaque test reste rapide.
+// testLimits sont des bornes petites pour que chaque test reste rapide. Le délai reste large :
+// sous charge, macOS met parfois plus de 2 s à lancer un script, et seuls les tests de délai
+// fixent le leur.
 func testLimits() Limits {
-	return Limits{Timeout: 2 * time.Second, MaxLineBytes: 4096, MaxOutputBytes: 64 << 10, MaxListings: 10, MaxStderrBytes: 256}
+	return Limits{Timeout: 10 * time.Second, MaxLineBytes: 4096, MaxOutputBytes: 64 << 10, MaxListings: 10, MaxStderrBytes: 256}
 }
 
 func readFile(t *testing.T, c Connector, name string) string {
@@ -238,16 +240,20 @@ func TestSearchStopsEndlessRejectedLines(t *testing.T) {
 	}
 }
 
+// timeoutUnderTest est le délai des tests qui le mesurent. Il laisse au script le temps d'écrire
+// sa première annonce : sous charge, macOS met plus de 1,5 s à le lancer.
+const timeoutUnderTest = 5 * time.Second
+
 func TestSearchTimeoutKillsProcessGroup(t *testing.T) {
 	c := fake(t, `echo "$L1"; sleep 30 & echo $! > "$DIR/pid"; wait`)
 	lim := testLimits()
-	lim.Timeout = 1500 * time.Millisecond
+	lim.Timeout = timeoutUnderTest
 	start := time.Now()
 	res, err := Search(context.Background(), c, contract.Criteria{}, lim)
 	if !errors.Is(err, ErrTimeout) {
 		t.Fatalf("erreur attendue ErrTimeout, reçue %v", err)
 	}
-	if d := time.Since(start); d > 6*time.Second {
+	if d := time.Since(start); d > timeoutUnderTest+4500*time.Millisecond {
 		t.Fatalf("retour trop lent : %s", d)
 	}
 	if len(res.Listings) != 1 || res.Listings[0].ID != "a-1" {
@@ -289,7 +295,7 @@ func TestTimeoutWithGrandchildOutsideGroup(t *testing.T) {
 				}
 			})
 			lim := testLimits()
-			lim.Timeout = 1500 * time.Millisecond
+			lim.Timeout = timeoutUnderTest
 			type result struct {
 				res SearchResult
 				err error
@@ -307,8 +313,8 @@ func TestTimeoutWithGrandchildOutsideGroup(t *testing.T) {
 				if len(r.res.Listings) != 1 || r.res.Listings[0].ID != "a-1" {
 					t.Fatalf("annonce lue avant le délai perdue : %+v", r.res.Listings)
 				}
-			case <-time.After(6 * time.Second):
-				t.Fatal("recherche toujours bloquée 6 s après le lancement")
+			case <-time.After(timeoutUnderTest + 4500*time.Millisecond):
+				t.Fatalf("recherche toujours bloquée %s après le lancement", timeoutUnderTest+4500*time.Millisecond)
 			}
 		})
 	}
@@ -438,5 +444,68 @@ func TestGet(t *testing.T) {
 		if !errors.Is(err, ErrProtocol) || errors.Is(err, ErrNotFound) {
 			t.Fatalf("%s : erreur attendue ErrProtocol sans ErrNotFound, reçue %v", name, err)
 		}
+	}
+}
+
+// Les bornes de production sont celles que le contrat annonce aux auteurs de connecteurs : les
+// relever doit faire rougir un test, pas passer inaperçu.
+func TestDefaultLimitsMatchTheContract(t *testing.T) {
+	cases := map[string]struct{ got, want Limits }{
+		"describe": {DescribeLimits, Limits{Timeout: 10 * time.Second, MaxLineBytes: 64 << 10, MaxOutputBytes: 64 << 10, MaxListings: 1, MaxStderrBytes: 8 << 10}},
+		"search":   {SearchLimits, Limits{Timeout: 60 * time.Second, MaxLineBytes: 64 << 10, MaxOutputBytes: 8 << 20, MaxListings: 1000, MaxStderrBytes: 8 << 10}},
+		"get":      {GetLimits, Limits{Timeout: 20 * time.Second, MaxLineBytes: 64 << 10, MaxOutputBytes: 64 << 10, MaxListings: 1, MaxStderrBytes: 8 << 10}},
+	}
+	for op, c := range cases {
+		if c.got != c.want {
+			t.Errorf("bornes de %s : %+v, attendu %+v", op, c.got, c.want)
+		}
+	}
+}
+
+// Un connecteur qu'on ne peut pas lancer est signalé en français, avec ce que son auteur corrige :
+// le texte de fork/exec ne doit pas atteindre le rapport.
+func TestLaunchErrorsAreFrench(t *testing.T) {
+	dir := t.TempDir()
+	notExec := filepath.Join(dir, "not-exec")
+	noShebang := filepath.Join(dir, "no-shebang")
+	if os.WriteFile(notExec, []byte("#!/bin/sh\necho x\n"), 0o644) != nil || os.WriteFile(noShebang, []byte("echo x\n"), 0o755) != nil {
+		t.Fatal("écriture des faux connecteurs")
+	}
+	cases := []struct{ name, path, want string }{
+		{"absent", filepath.Join(dir, "nope"), "fichier introuvable"},
+		{"non exécutable", notExec, "accès refusé, le connecteur doit être exécutable (chmod +x)"},
+		{"script sans ligne #!", noShebang, "format d'exécutable inconnu, un script commence par une ligne #!"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Describe(context.Background(), c.path, testLimits())
+			if err == nil {
+				t.Fatal("connecteur lancé à tort")
+			}
+			if msg := err.Error(); !strings.Contains(msg, "describe : lancement impossible : "+c.want) {
+				t.Errorf("raison %q, attendu %q", msg, c.want)
+			}
+			for _, english := range []string{"fork/exec", "no such file", "permission denied", "exec format error"} {
+				if strings.Contains(err.Error(), english) {
+					t.Errorf("raison en anglais (%q) : %q", english, err.Error())
+				}
+			}
+		})
+	}
+}
+
+// Un processus lancé par le connecteur qui garde stderr ouvert après sa sortie fait expirer
+// WaitDelay : la raison le dit en français.
+func TestOutputHeldOpenAfterExitIsReportedInFrench(t *testing.T) {
+	c := fake(t, `echo "$L1"; sleep 3 >/dev/null &`)
+	res, err := Search(context.Background(), c, contract.Criteria{}, testLimits())
+	if err == nil {
+		t.Fatal("sortie d'erreur gardée ouverte non signalée")
+	}
+	if msg := err.Error(); !strings.Contains(msg, "search : stderr encore ouvert après la sortie du connecteur") || strings.Contains(msg, "WaitDelay") {
+		t.Errorf("raison %q", msg)
+	}
+	if len(res.Listings) != 1 {
+		t.Errorf("annonce lue perdue : %+v", res.Listings)
 	}
 }

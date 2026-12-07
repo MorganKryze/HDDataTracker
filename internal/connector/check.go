@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -119,12 +120,25 @@ func Check(ctx context.Context, path string, crit contract.Criteria) Report {
 	return r
 }
 
+// describeDetail nomme chaque variable déclarée et dit si elle sera transmise, jamais sa valeur ni
+// sa longueur : celui qui vérifie un connecteur voit quelle clé de son environnement part chez lui.
 func describeDetail(d contract.Description) string {
-	key := "sans clé"
-	if d.RequiresKey() {
-		key = "clé requise"
+	vars := "sans clé"
+	if len(d.Env) > 0 {
+		parts := make([]string, len(d.Env))
+		for i, e := range d.Env {
+			state, need := "absente", "facultative"
+			if _, ok := os.LookupEnv(e.Name); ok {
+				state = "présente"
+			}
+			if e.Required {
+				need = "requise"
+			}
+			parts[i] = fmt.Sprintf("%s %s (%s)", e.Name, state, need)
+		}
+		vars = "variables\u202f: " + strings.Join(parts, ", ")
 	}
-	return fmt.Sprintf("%s %s, boutique %q, contrat %s, %s", d.Name, d.Version, d.Shop, d.Contract, key)
+	return fmt.Sprintf("%s %s, boutique %q, contrat %s, %s", d.Name, d.Version, d.Shop, d.Contract, vars)
 }
 
 // rejected cite les premières lignes écartées, une par ligne de rapport, sous le détail.

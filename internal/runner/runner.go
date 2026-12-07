@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/MorganKryze/HDDataTracker/contract"
+	"github.com/MorganKryze/HDDataTracker/internal/oserr"
 )
 
 var (
@@ -235,10 +237,10 @@ func run(ctx context.Context, c Connector, op string, input []byte, lim Limits, 
 	cmd.WaitDelay = waitDelay
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return "", fmt.Errorf("%s\u202f: %w", op, err)
+		return "", fmt.Errorf("%s\u202f: %w", op, oserr.French(err))
 	}
 	if err := cmd.Start(); err != nil {
-		return "", fmt.Errorf("%s\u202f: lancement impossible\u202f: %w", op, err)
+		return "", fmt.Errorf("%s\u202f: lancement impossible\u202f: %w%s", op, oserr.French(err), launchHint(err))
 	}
 	// Un processus sorti du groupe échappe à l'arrêt et peut garder stdout ouvert. WaitDelay ne
 	// ferme stdout que si stderr est encore lu : stdout est donc fermé ici, waitDelay après
@@ -276,13 +278,27 @@ func run(ctx context.Context, c Connector, op string, input []byte, lim Limits, 
 	case cause != nil && cause != readErr:
 		return out, cause // l'appelant a annulé
 	case readErr != nil:
-		return out, fmt.Errorf("%s\u202f: lecture de stdout\u202f: %w", op, readErr)
+		return out, fmt.Errorf("%s\u202f: lecture de stdout\u202f: %w", op, oserr.French(readErr))
 	}
 	var ee *exec.ExitError
 	if errors.As(waitErr, &ee) {
 		return out, &ExitError{Code: ee.ExitCode(), Stderr: out}
 	}
-	return out, fmt.Errorf("%s\u202f: %w", op, waitErr)
+	if errors.Is(waitErr, exec.ErrWaitDelay) {
+		return out, fmt.Errorf("%s\u202f: stderr encore ouvert après la sortie du connecteur, par un processus qu'il a lancé", op)
+	}
+	return out, fmt.Errorf("%s\u202f: %w", op, oserr.French(waitErr))
+}
+
+// launchHint dit à l'auteur du connecteur quoi corriger quand le système refuse de le lancer.
+func launchHint(err error) string {
+	switch {
+	case errors.Is(err, fs.ErrPermission):
+		return ", le connecteur doit être exécutable (chmod +x)"
+	case errors.Is(err, syscall.ENOEXEC):
+		return ", un script commence par une ligne #!"
+	}
+	return ""
 }
 
 // readLines lit stdout ligne à ligne dans les bornes de lim. Une ligne trop longue est lue

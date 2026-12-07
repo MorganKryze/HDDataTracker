@@ -139,6 +139,7 @@ func TestDecodeListingRejectsBrokenLines(t *testing.T) {
 		{"prix nul", strings.Replace(minimalLine, `"amount":18990`, `"amount":0`, 1)},
 		{"prix négatif", strings.Replace(minimalLine, `"amount":18990`, `"amount":-18990`, 1)},
 		{"prix décimal", strings.Replace(minimalLine, `"amount":18990`, `"amount":189.90`, 1)},
+		{"prix en texte", strings.Replace(minimalLine, `"amount":18990`, `"amount":"15900"`, 1)},
 		{"prix au-dessus de 10^9", strings.Replace(minimalLine, `"amount":18990`, `"amount":1000000001`, 1)},
 		{"devise en minuscules", strings.Replace(minimalLine, `"EUR"`, `"eur"`, 1)},
 		{"livraison négative", withField(`"shipping":{"amount":-1,"currency":"EUR"}`)},
@@ -235,6 +236,8 @@ func TestDecodeDescription(t *testing.T) {
 		{"variable sans le tiret bas du préfixe", strings.Replace(valid, `TEMPLATE_GO_API_KEY`, `TEMPLATE_GOAPI_KEY`, 1), "env"},
 		{"variable au préfixe de nom sans tiret", strings.Replace(valid, `TEMPLATE_GO_API_KEY`, `TEMPLATEGO_API_KEY`, 1), "env"},
 		{"limite négative", strings.Replace(valid, `5000`, `-1`, 1), "limits"},
+		{"critères en texte", strings.Replace(valid, `["query","limit"]`, `"query"`, 1), "criteria"},
+		{"version en nombre", strings.Replace(valid, `"0.1.0"`, `1`, 1), "version"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -591,6 +594,70 @@ func TestQuoteCutsAfter64Characters(t *testing.T) {
 	}
 }
 
+// Une erreur de décodage JSON se lit en français et nomme le champ fautif : l'erreur de type est
+// la faute la plus probable d'un auteur, un prix en texte ou en euros au lieu de centimes.
+func TestJSONErrorReasonIsFrenchAndNamesTheField(t *testing.T) {
+	cases := []struct {
+		name string
+		err  func() error
+		want string
+	}{
+		{"prix en texte", func() error {
+			_, err := DecodeListing([]byte(strings.Replace(minimalLine, `"amount":18990`, `"amount":"15900"`, 1)))
+			return err
+		}, "champ price.amount\u202f: texte au lieu d'un entier"},
+		{"prix décimal", func() error {
+			_, err := DecodeListing([]byte(strings.Replace(minimalLine, `"amount":18990`, `"amount":159.9`, 1)))
+			return err
+		}, "champ price.amount\u202f: nombre 159.9 au lieu d'un entier"},
+		{"critères en texte", func() error {
+			_, err := DecodeDescription([]byte(`{"contract":"1.0","name":"shop","version":"1","shop":"Boutique","criteria":"query"}`))
+			return err
+		}, "champ criteria\u202f: texte au lieu d'un tableau"},
+		{"vendeur en texte", func() error {
+			_, err := DecodeListing([]byte(withField(`"seller":"moi"`)))
+			return err
+		}, "champ seller\u202f: texte au lieu d'un objet"},
+		{"tableau au lieu d'une annonce", func() error {
+			_, err := DecodeListing([]byte(`[1,2]`))
+			return err
+		}, "tableau au lieu d'un objet"},
+		{"json coupé", func() error {
+			_, err := DecodeListing([]byte(`{"id":`))
+			return err
+		}, "JSON incomplet"},
+		{"octet fautif en dernière position", func() error {
+			_, err := DecodeListing([]byte(`{"id":"a"} x`))
+			return err
+		}, "JSON cassé à l'octet 12"},
+		{"json vide", func() error {
+			_, err := DecodeDescription(nil)
+			return err
+		}, "JSON vide"},
+		{"json cassé", func() error {
+			_, err := DecodeListing([]byte(`{"id" "a"}`))
+			return err
+		}, "JSON cassé à l'octet 7"}, // le guillemet fautif, compté à partir de 1
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := c.err()
+			if err == nil {
+				t.Fatal("JSON fautif accepté")
+			}
+			msg := err.Error()
+			if !strings.Contains(msg, c.want) {
+				t.Errorf("raison %q, attendu %q", msg, c.want)
+			}
+			for _, english := range []string{"json:", "cannot", "unmarshal", "Go struct", "invalid character", "unexpected"} {
+				if strings.Contains(msg, english) {
+					t.Errorf("raison en anglais (%q) : %q", english, msg)
+				}
+			}
+		})
+	}
+}
+
 // L'erreur du décodeur JSON recopie un nombre hors type en entier : la raison la coupe à
 // 64 caractères, comme une valeur citée.
 func TestJSONErrorReasonIsShortened(t *testing.T) {
@@ -615,8 +682,8 @@ func TestJSONErrorReasonIsShortened(t *testing.T) {
 			if err == nil {
 				t.Fatal("nombre hors type accepté")
 			}
-			if msg := err.Error(); len(msg) > 100 || !strings.HasPrefix(msg, "JSON invalide") || !strings.HasSuffix(msg, "…") {
-				t.Errorf("raison de %d octets, non coupée : %.120s", len(msg), msg)
+			if msg := err.Error(); len(msg) > 160 || !strings.HasPrefix(msg, "JSON invalide") || !strings.Contains(msg, "champ "+name) || !strings.Contains(msg, "…") {
+				t.Errorf("raison de %d octets, non coupée ou sans le champ : %.200s", len(msg), msg)
 			}
 		})
 	}
@@ -715,4 +782,28 @@ func FuzzDecodeListing(f *testing.F) {
 			}
 		}
 	})
+}
+
+// Des critères écrits à la main sont lus strictement : une faute de frappe ou un fichier null
+// ferait vérifier le connecteur avec d'autres critères que ceux voulus.
+func TestDecodeCriteria(t *testing.T) {
+	c, err := DecodeCriteria([]byte(`{"query":"ironwolf","limit":2}`))
+	if err != nil || c.Query != "ironwolf" || c.Limit != 2 {
+		t.Fatalf("critères valides : %+v, %v", c, err)
+	}
+	cases := []struct{ name, raw, want string }{
+		{"null", `null`, "null au lieu d'un objet"},
+		{"tableau", `[]`, "tableau au lieu d'un objet"},
+		{"clé inconnue", `{"limt":5}`, `clé "limt" inconnue du contrat 1.0 (clés admises : query, capacity_gb_min`},
+		{"limite en texte", `{"limit":"5"}`, "champ limit : texte au lieu d'un entier"},
+		{"limite hors contrat", `{"limit":5000}`, "champ limit : 5000 hors de 0 à"},
+		{"json coupé", `{"limit":`, "JSON incomplet"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := DecodeCriteria([]byte(tc.raw)); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("erreur %v, attendu %q", err, tc.want)
+			}
+		})
+	}
 }

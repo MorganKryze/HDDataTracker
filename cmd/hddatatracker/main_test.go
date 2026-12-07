@@ -133,7 +133,9 @@ func TestConnectorCheckExitCode(t *testing.T) {
 	for _, tc := range []struct{ name, criteria, want string }{
 		{"limite hors contrat", `{"limit":5000}`, "limit"},
 		{"clé inconnue", `{"limt":5}`, "limt"},
-		{"json illisible", `{"limit":`, "illisible"},
+		{"json coupé", `{"limit":`, "JSON incomplet"},
+		{"limite en texte", `{"limit":"5"}`, "champ limit"},
+		{"null", `null`, "null au lieu d'un objet"},
 	} {
 		t.Run("critères refusés, "+tc.name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "criteria.json")
@@ -144,7 +146,32 @@ func TestConnectorCheckExitCode(t *testing.T) {
 			if code == 0 || out != "" || !strings.Contains(errOut, tc.want) || !strings.HasPrefix(errOut, "Erreur : ") {
 				t.Fatalf("code %d\nstdout : %s\nstderr : %s", code, out, errOut)
 			}
+			assertFrench(t, out+errOut)
 		})
+	}
+
+	t.Run("fichier de critères absent", func(t *testing.T) {
+		missing := filepath.Join(t.TempDir(), "absent.json")
+		code, out, errOut := run("connector", "check", fakeConnector(t, t.TempDir(), "3"), "--criteria", missing)
+		if code != 1 || out != "" || !strings.Contains(errOut, "fichier introuvable") {
+			t.Fatalf("code %d\nstdout : %s\nstderr : %s", code, out, errOut)
+		}
+		assertFrench(t, out+errOut)
+	})
+}
+
+// assertFrench échoue si une sortie de la CLI contient un texte anglais venu de cobra, de pflag,
+// d'encoding/json ou du système.
+func assertFrench(t *testing.T, output string) {
+	t.Helper()
+	for _, english := range []string{
+		"unknown", "Usage:", "Flags:", "help for", "Did you mean", "Available Commands", "[flags]",
+		"[command]", "for more information", "Help about", "flag needs", "json:", "cannot", "unmarshal",
+		"no such file", "permission denied", "exec format error", "fork/exec", "invalid argument", "invalid character", "unexpected",
+	} {
+		if strings.Contains(output, english) {
+			t.Errorf("texte anglais %q dans la sortie :\n%s", english, output)
+		}
 	}
 }
 
@@ -162,7 +189,8 @@ func waitPID(t *testing.T, file string) int {
 }
 
 // Le connecteur tourne dans son propre groupe de processus : le signal reçu par la CLI doit
-// l'arrêter, sinon il survit orphelin et sans délai.
+// l'arrêter, sinon il survit orphelin et sans délai. Une interruption ne dit rien du connecteur :
+// aucun verdict, et le code 130 la distingue d'un connecteur non conforme.
 func TestSignalStopsConnector(t *testing.T) {
 	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
 		t.Run(sig.String(), func(t *testing.T) {
@@ -178,10 +206,14 @@ esac
 			if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			done := make(chan int, 1)
+			type result struct {
+				code        int
+				out, errOut string
+			}
+			done := make(chan result, 1)
 			go func() {
-				code, _, _ := run("connector", "check", path)
-				done <- code
+				code, out, errOut := run("connector", "check", path)
+				done <- result{code, out, errOut}
 			}()
 
 			// Le pid écrit prouve que execute tourne déjà : le signal arrive après son abonnement.
@@ -190,9 +222,15 @@ esac
 				t.Fatal(err)
 			}
 			select {
-			case code := <-done:
-				if code != 1 {
-					t.Fatalf("code %d après %v", code, sig)
+			case r := <-done:
+				if r.code != 130 {
+					t.Errorf("code %d après %v, attendu 130", r.code, sig)
+				}
+				if r.out != "" {
+					t.Errorf("stdout après %v : %q", sig, r.out)
+				}
+				if !strings.Contains(r.errOut, "vérification interrompue") || strings.Contains(r.errOut, "signal received") {
+					t.Errorf("stderr après %v : %q", sig, r.errOut)
 				}
 			case <-time.After(6 * time.Second):
 				t.Fatalf("la commande ne rend pas la main après %v", sig)
@@ -200,6 +238,47 @@ esac
 			if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
 				t.Fatalf("connecteur %d encore vivant après %v : %v", pid, sig, err)
 			}
+		})
+	}
+}
+
+// Aide, options, commandes inconnues et connecteurs impossibles à lancer : tout ce que la CLI
+// écrit est en français, y compris ce que cobra et le système produiraient en anglais.
+func TestCLISpeaksFrench(t *testing.T) {
+	dir := t.TempDir()
+	good := fakeConnector(t, dir, "3")
+	notExec := filepath.Join(dir, "not-exec")
+	if err := os.WriteFile(notExec, []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		args []string
+		code int
+		want string
+	}{
+		{"commande mal tapée", []string{"conector", "check", good}, 1, "commande \"conector\" inconnue, voulez-vous dire «\u202fconnector\u202f»\u202f?"},
+		{"commande inconnue", []string{"zzz"}, 1, `commande "zzz" inconnue`},
+		{"option sans valeur", []string{"connector", "check", good, "--criteria"}, 1, "l'option --criteria attend une valeur"},
+		{"option inconnue", []string{"connector", "check", good, "--bogus"}, 1, "option --bogus inconnue"},
+		{"option courte inconnue", []string{"-x"}, 1, "option -x inconnue"},
+		{"argument en trop pour version", []string{"version", "extra"}, 1, `argument "extra" en trop`},
+		{"aide d'un sujet inconnu", []string{"help", "conector"}, 1, `commande "conector" inconnue`},
+		{"connecteur absent", []string{"connector", "check", filepath.Join(dir, "nope")}, 1, "lancement impossible\u202f: fichier introuvable"},
+		{"connecteur non exécutable", []string{"connector", "check", notExec}, 1, "chmod +x"},
+		{"aide de la racine", []string{"--help"}, 0, "Commandes\u202f:"},
+		{"aide courte", []string{"-h"}, 0, "Utilisation\u202f:"},
+		{"racine sans commande", nil, 0, "Utilisation\u202f:"},
+		{"aide de check", []string{"connector", "check", "--help"}, 0, "--criteria fichier"},
+		{"commande help", []string{"help", "connector"}, 0, "check"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			code, out, errOut := run(c.args...)
+			if code != c.code || !strings.Contains(out+errOut, c.want) {
+				t.Fatalf("code %d, attendu %d et %q\nstdout : %s\nstderr : %s", code, c.code, c.want, out, errOut)
+			}
+			assertFrench(t, out+errOut)
 		})
 	}
 }
