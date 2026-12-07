@@ -1,7 +1,7 @@
 name: release
 
-# Un tag vX.Y.Z publie la GitHub Release : notes tirées du CHANGELOG, binaires, SHA256SUMS et
-# attestation de provenance. Étapes à suivre : docs/releasing.md.
+# A vX.Y.Z tag publishes the GitHub Release: notes taken from the CHANGELOG, binaries, SHA256SUMS and
+# provenance attestation. Steps to follow: docs/releasing.md.
 on:
   push:
     tags: ["v*.*.*"]
@@ -9,8 +9,8 @@ on:
 permissions:
   contents: read
 
-# Une release à la fois, jamais annulée en route : une release coupée à moitié laisserait des
-# fichiers publiés sans rien qui les annonce.
+# One release at a time, never cancelled midway: a release cut in half would leave published files
+# with nothing to announce them.
 concurrency:
   group: release
   cancel-in-progress: false
@@ -21,8 +21,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      id-token: write # signe l'attestation de provenance, sans clé
-      attestations: write # range l'attestation dans le dépôt
+      id-token: write # signs the provenance attestation, without a key
+      attestations: write # stores the attestation in the repository
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,8 +30,8 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      # Lues avant tout build : pas de section dans le CHANGELOG, pas de release. L'outil refuse
-      # aussi un tag qui n'est pas de la forme vX.Y.Z.
+      # Read before any build: no section in the CHANGELOG, no release. The tool also refuses a tag
+      # that is not of the form vX.Y.Z.
       - name: notes
         env:
           TAG: ${{ github.ref_name }}
@@ -39,7 +39,7 @@ jobs:
           set -euo pipefail
           go run ./scripts/release-notes "${TAG#v}" > notes.md
           test -s notes.md
-      # Le même portail que la CI : un tag posé sur un commit rouge ne publie rien.
+      # The same gate as the CI: a tag on a red commit publishes nothing.
       - run: make lint
       - run: go test ./...
       - run: make vuln
@@ -51,9 +51,9 @@ jobs:
           set -euo pipefail
           make dist VERSION="${TAG#v}"
           ./dist/hddatatracker-linux-amd64 version | grep -q "^hddatatracker ${TAG#v} "
-      # Dit quel workflow, à quel commit, a produit ces octets exacts. Avant la publication : un
-      # binaire publié sans attestation passerait pour falsifié. SHA256SUMS en est un sujet aussi,
-      # puisqu'on lui fait la même confiance.
+      # Says which workflow, at which commit, produced these exact bytes. Before publishing: a binary
+      # published without attestation would pass for tampered. SHA256SUMS is a subject too, since it
+      # is trusted the same way.
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
@@ -68,14 +68,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # La GitHub Release, une fois les binaires construits et attestés. Un job à part : le jeton qui
-  # peut écrire dans le dépôt ne côtoie jamais le build.
+  # The GitHub Release, once the binaries are built and attested. A separate job: the token that
+  # can write to the repository never sits next to the build.
   publish:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
-      contents: write # crée la release du tag
+      contents: write # creates the tag's release
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
