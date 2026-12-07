@@ -436,7 +436,8 @@ func (c Criteria) Validate() error {
 // passent. Une liste noire laisserait passer un jour un caractère invisible qui trompe
 // l'affichage : largeur nulle, séparateur de ligne, usage privé, non-caractère.
 func checkText(field, v string, maxRunes int, required bool) error {
-	if required && v == "" {
+	// Un texte fait seulement d'espaces s'affiche comme un champ vide.
+	if required && strings.TrimSpace(v) == "" {
 		return fmt.Errorf("champ %s\u202f: vide", field)
 	}
 	if !utf8.ValidString(v) {

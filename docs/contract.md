@@ -33,7 +33,7 @@ Toutes les opérations sont obligatoires. `get` sert au suivi du prix d'une anno
 
 - `contract` : version du contrat parlée, de la forme `1.x`. Une autre majeure ou une version illisible fait refuser le connecteur.
 - `name` : minuscules, chiffres et tirets, 40 caractères au plus, sans tiret en tête ni deux tirets de suite.
-- `version`, `shop` : texte non vide.
+- `version`, `shop` : texte non vide, qui ne soit pas fait seulement d'espaces.
 - `criteria` : les clés de critères que le connecteur applique, parmi celles de la section suivante.
 - `env` : les variables d'environnement dont le connecteur a besoin. Noms en `A-Z`, `0-9` et `_`, une lettre en tête. Chaque nom commence par le préfixe du connecteur, son nom en majuscules où les tirets deviennent des tirets bas, suivi d'un tiret bas : `ebay` déclare `EBAY_CLIENT_ID`, `ma-boutique` déclare `MA_BOUTIQUE_API_KEY`. Une variable sans ce préfixe fait refuser le connecteur. `PATH`, `HOME`, `TMPDIR`, `LANG` et `LC_ALL` ne se déclarent pas : elles sont toujours transmises.
 - `limits` : entiers positifs ou nuls, facultatifs.
@@ -81,6 +81,7 @@ Une annonce est un objet JSON sur une seule ligne. Les champs inconnus sont igno
 
 Précisions :
 
+- `id`, `title` et `seller.name`, quand le vendeur est donné, ne sont ni vides ni faits seulement d'espaces.
 - Les montants sont des entiers en centimes, jamais des nombres décimaux : `189.90` s'écrit `18990`. Un montant va de 1 (0 pour `shipping`) à 1 000 000 000 centimes. La devise est un code ISO 4217 en trois majuscules.
 - `capacity_gb` est un entier en Go, `form_factor` et `interface` prennent les valeurs des critères, `item_country` est un code pays ISO 3166 en deux majuscules, `ends_at` une date RFC 3339 (`2026-12-31T10:00:00Z`).
 

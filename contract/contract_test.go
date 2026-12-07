@@ -574,3 +574,26 @@ func TestQuoteCutsAfter64Characters(t *testing.T) {
 		t.Errorf("65 caractères mal coupés : %s", got)
 	}
 }
+
+// Un texte obligatoire fait seulement d'espaces, insécables comprises, compte comme vide.
+func TestRequiredTextOfSpacesOnlyIsEmpty(t *testing.T) {
+	spaces := " " + string(rune(0x00A0)) + string(rune(0x202F)) + string(rune(0x3000))
+	cases := []struct {
+		field string
+		err   func(t *testing.T) error
+	}{
+		{"id", func(t *testing.T) error { return listingWith(t, func(l *Listing) { l.ID = spaces }) }},
+		{"title", func(t *testing.T) error { return listingWith(t, func(l *Listing) { l.Title = spaces }) }},
+		{"seller.name", func(t *testing.T) error { return listingWith(t, func(l *Listing) { l.Seller.Name = " " }) }},
+		{"version", func(*testing.T) error { return descriptionWith(func(d *Description) { d.Version = spaces }) }},
+		{"shop", func(*testing.T) error { return descriptionWith(func(d *Description) { d.Shop = "  " }) }},
+		{"brands", func(*testing.T) error { return criteriaWith(func(c *Criteria) { c.Brands = []string{spaces} }) }},
+	}
+	for _, c := range cases {
+		t.Run(c.field, func(t *testing.T) {
+			if err := c.err(t); err == nil || !strings.Contains(err.Error(), c.field) {
+				t.Errorf("texte d'espaces mal refusé : %v", err)
+			}
+		})
+	}
+}
