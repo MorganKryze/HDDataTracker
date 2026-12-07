@@ -1,10 +1,9 @@
-// Commande fakeebay est un faux eBay local pour essayer le connecteur sans clé. Il sert le jeton,
-// la recherche et la lecture par id de l'API Browse sur une vingtaine d'annonces de disques NAS,
-// sur 127.0.0.1 seulement.
+// Command fakeebay is a local fake eBay to try the connector without a key. It serves the token,
+// the search and the read by id of the Browse API over twenty NAS drive listings, on 127.0.0.1
+// only.
 //
-// Sans argument, il écrit son adresse sur stdout et sert jusqu'à Ctrl-C. Avec une commande, il
-// la lance avec EBAY_DEMO_BASE_URL à son adresse, s'arrête quand elle se termine et sort avec
-// son code.
+// With no argument, it writes its address to stdout and serves until Ctrl-C. With a command, it
+// runs it with EBAY_DEMO_BASE_URL set to its address, stops when it ends and exits with its code.
 package main
 
 import (
@@ -25,13 +24,13 @@ import (
 	"time"
 )
 
-// envBaseURL est la variable que lit le connecteur construit avec le tag ebaydemo.
+// envBaseURL is the variable the connector built with the ebaydemo tag reads.
 const envBaseURL = "EBAY_DEMO_BASE_URL"
 
-// fakeToken est le seul jeton que le faux eBay délivre et accepte.
-const fakeToken = "jeton-de-demonstration"
+// fakeToken is the only token the fake eBay grants and accepts.
+const fakeToken = "demo-token"
 
-// items sont les annonces servies, au format d'une lecture par id de l'API Browse.
+// items are the listings served, in the format of a Browse API read by id.
 //
 //go:embed items.json
 var items []byte
@@ -43,7 +42,7 @@ func main() {
 func run(args []string, stdout, stderr io.Writer) int {
 	ln, err := listen()
 	if err != nil {
-		fmt.Fprintf(stderr, "fakeebay : écoute impossible sur 127.0.0.1 : %v\n", err)
+		fmt.Fprintf(stderr, "fakeebay: cannot listen on 127.0.0.1: %v\n", err)
 		return 1
 	}
 	srv := &http.Server{Handler: newHandler(), ReadHeaderTimeout: 5 * time.Second}
@@ -67,7 +66,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case errors.As(err, &ee):
 		return ee.ExitCode()
 	case err != nil:
-		fmt.Fprintf(stderr, "fakeebay : lancement de %s impossible : %v\n", args[0], err)
+		fmt.Fprintf(stderr, "fakeebay: cannot start %s: %v\n", args[0], err)
 		return 1
 	}
 	return 0
@@ -78,19 +77,19 @@ func listen() (net.Listener, error) {
 	return net.Listen("tcp", "127.0.0.1:0")
 }
 
-// server rejoue les réponses de l'API Browse sur les annonces de items.json.
+// server replays Browse API responses over the listings of items.json.
 type server struct {
 	items []map[string]any
 	byID  map[string]map[string]any
 }
 
-// summaryOnly sont les champs d'une lecture par id absents d'un résultat de recherche.
+// summaryOnly are the fields of a read by id that a search result lacks.
 var summaryOnly = []string{"brand", "mpn", "estimatedAvailabilities"}
 
 func newHandler() http.Handler {
 	s := &server{byID: map[string]map[string]any{}}
 	if err := json.Unmarshal(items, &s.items); err != nil {
-		panic(fmt.Sprintf("items.json illisible : %v", err))
+		panic(fmt.Sprintf("unreadable items.json: %v", err))
 	}
 	for _, it := range s.items {
 		s.byID[it["itemId"].(string)] = it
@@ -102,8 +101,8 @@ func newHandler() http.Handler {
 	return mux
 }
 
-// token délivre un jeton pour tout identifiant et secret non vides, comme eBay pour une clé
-// valide. Ils ne sont ni gardés ni écrits.
+// token grants a token for any non-empty id and secret, as eBay does for a valid key. They are
+// neither kept nor written.
 func (s *server) token(w http.ResponseWriter, r *http.Request) {
 	id, secret, ok := basicAuth(r)
 	if !ok || id == "" || secret == "" {
@@ -123,8 +122,8 @@ func (s *server) token(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// basicAuth lit l'en-tête Basic. r.BasicAuth refuse un identifiant vide sans le dire : le
-// décoder ici distingue « absent » de « vide ».
+// basicAuth reads the Basic header. r.BasicAuth refuses an empty id without saying so: decoding it
+// here tells "missing" from "empty".
 func basicAuth(r *http.Request) (id, secret string, ok bool) {
 	raw, found := strings.CutPrefix(r.Header.Get("Authorization"), "Basic ")
 	if !found {
@@ -147,8 +146,8 @@ func (s *server) authorized(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// search rend une page des annonces. Les mots-clés et les filtres ne trient rien : la
-// démonstration montre toujours les mêmes annonces.
+// search returns a page of the listings. Keywords and filters sort nothing: the demo always shows
+// the same listings.
 func (s *server) search(w http.ResponseWriter, r *http.Request) {
 	limit, okLimit := intParam(r, "limit", 50)
 	offset, okOffset := intParam(r, "offset", 0)
@@ -206,7 +205,7 @@ func pageURL(r *http.Request, offset, limit int) string {
 	return "http://" + r.Host + r.URL.Path + "?" + q.Encode()
 }
 
-// writeError écrit une erreur au format de l'API Browse.
+// writeError writes an error in the Browse API format.
 func writeError(w http.ResponseWriter, status, errorID int, domain, message string) {
 	writeJSON(w, status, map[string]any{"errors": []map[string]any{{
 		"errorId": errorID, "domain": domain, "category": "REQUEST", "message": message,
