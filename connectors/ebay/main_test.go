@@ -618,6 +618,40 @@ func TestStderrNeverHoldsSecrets(t *testing.T) {
 	}
 }
 
+// ebayError sert un corps d'erreur eBay en 500 sur la recherche, après un jeton accordé.
+func ebayError(t *testing.T, body []byte) *fake {
+	t.Helper()
+	return newFake(t, map[string]http.HandlerFunc{
+		"/token": serveFile(t, "token.json", http.StatusOK),
+		"/item_summary/search": func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write(body)
+		},
+	})
+}
+
+func TestEbayErrorMessageIsCutAt200Characters(t *testing.T) {
+	body, err := json.Marshal(map[string]any{"errors": []map[string]any{
+		{"errorId": 12001, "message": strings.Repeat("ø", 300)},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := ebayError(t, body)
+	code, _, errOut := call(t, f.cfg, "search", `{"query":"12TB NAS"}`)
+	if code != contract.ExitError {
+		t.Errorf("code %d, attendu %d", code, contract.ExitError)
+	}
+	for _, want := range []string{"500", "12001", strings.Repeat("ø", 200) + "…"} {
+		if !strings.Contains(errOut, want) {
+			t.Errorf("stderr %q ne contient pas %q", errOut, want)
+		}
+	}
+	if strings.Contains(errOut, strings.Repeat("ø", 201)) {
+		t.Errorf("message de plus de 200 caractères sur stderr : %q", errOut)
+	}
+}
+
 func TestBadInputExitsTwo(t *testing.T) {
 	oversize := `{"query":"12TB NAS"}` + strings.Repeat(" ", maxInput+1-len(`{"query":"12TB NAS"}`))
 	cases := []struct {
