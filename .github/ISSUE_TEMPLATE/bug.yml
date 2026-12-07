@@ -1,0 +1,37 @@
+name: Bug
+description: HDDataTracker ne fait pas ce qu'il devrait.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: La sortie de « hddatatracker version », ou le commit.
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Commande lancée
+      render: sh
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Ce qui se passe
+      description: La sortie obtenue. Retirer toute clé ou valeur de variable avant de coller.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ce qui devrait se passer
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Système
+      description: Par exemple « macOS 26, arm64 ».
