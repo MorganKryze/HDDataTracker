@@ -3,20 +3,19 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
-	"slices"
 	"syscall"
 
 	"github.com/spf13/cobra"
 
 	"github.com/MorganKryze/HDDataTracker/contract"
 	"github.com/MorganKryze/HDDataTracker/internal/connector"
+	"github.com/MorganKryze/HDDataTracker/internal/oserr"
 )
 
 // version est remplacée au build de release (-ldflags "-X main.version=...").
@@ -109,12 +108,9 @@ func connectorCmd() *cobra.Command {
 					return err
 				}
 			}
-			if err := crit.Validate(); err != nil {
-				return fmt.Errorf("critères refusés : %w", err)
-			}
 			path, err := filepath.Abs(args[0])
 			if err != nil {
-				return fmt.Errorf("chemin du connecteur : %w", err)
+				return fmt.Errorf("chemin du connecteur : %w", oserr.French(err))
 			}
 			r := connector.Check(cmd.Context(), path, crit)
 			// L'étape coupée par le signal passerait pour un échec du connecteur : pas de rapport.
@@ -135,25 +131,15 @@ func connectorCmd() *cobra.Command {
 	return group
 }
 
-// readCriteria lit un fichier de critères. Une clé inconnue est refusée : une faute de frappe
-// ignorée ferait vérifier le connecteur avec d'autres critères que ceux voulus.
+// readCriteria lit un fichier de critères, refusé s'il sort du contrat (contract.DecodeCriteria).
 func readCriteria(path string) (contract.Criteria, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return contract.Criteria{}, fmt.Errorf("lecture des critères : %w", err)
+		return contract.Criteria{}, fmt.Errorf("critères %s : %w", path, oserr.French(err))
 	}
-	var keys map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &keys); err != nil {
-		return contract.Criteria{}, fmt.Errorf("critères %s illisibles, un objet JSON est attendu : %w", path, err)
-	}
-	for k := range keys {
-		if !slices.Contains(contract.CriteriaKeys, k) {
-			return contract.Criteria{}, fmt.Errorf("critères %s : clé %q inconnue du contrat %s", path, k, contract.Version)
-		}
-	}
-	var crit contract.Criteria
-	if err := json.Unmarshal(raw, &crit); err != nil {
-		return contract.Criteria{}, fmt.Errorf("critères %s illisibles : %w", path, err)
+	crit, err := contract.DecodeCriteria(raw)
+	if err != nil {
+		return contract.Criteria{}, fmt.Errorf("critères %s refusés : %w", path, err)
 	}
 	return crit, nil
 }

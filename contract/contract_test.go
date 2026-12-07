@@ -783,3 +783,27 @@ func FuzzDecodeListing(f *testing.F) {
 		}
 	})
 }
+
+// Des critères écrits à la main sont lus strictement : une faute de frappe ou un fichier null
+// ferait vérifier le connecteur avec d'autres critères que ceux voulus.
+func TestDecodeCriteria(t *testing.T) {
+	c, err := DecodeCriteria([]byte(`{"query":"ironwolf","limit":2}`))
+	if err != nil || c.Query != "ironwolf" || c.Limit != 2 {
+		t.Fatalf("critères valides : %+v, %v", c, err)
+	}
+	cases := []struct{ name, raw, want string }{
+		{"null", `null`, "null au lieu d'un objet"},
+		{"tableau", `[]`, "tableau au lieu d'un objet"},
+		{"clé inconnue", `{"limt":5}`, `clé "limt" inconnue du contrat 1.0 (clés admises : query, capacity_gb_min`},
+		{"limite en texte", `{"limit":"5"}`, "champ limit : texte au lieu d'un entier"},
+		{"limite hors contrat", `{"limit":5000}`, "champ limit : 5000 hors de 0 à"},
+		{"json coupé", `{"limit":`, "JSON incomplet"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := DecodeCriteria([]byte(tc.raw)); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("erreur %v, attendu %q", err, tc.want)
+			}
+		})
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"reflect"
 	"regexp"
@@ -209,6 +210,31 @@ func DecodeListing(line []byte) (Listing, error) {
 		return Listing{}, err
 	}
 	return l, nil
+}
+
+// DecodeCriteria lit des critères écrits à la main et les valide. Une clé inconnue est refusée :
+// une faute de frappe ignorée ferait chercher autre chose que ce qui est voulu.
+func DecodeCriteria(raw []byte) (Criteria, error) {
+	var keys map[string]json.RawMessage
+	if err := decode(raw, &keys); err != nil {
+		return Criteria{}, err
+	}
+	if keys == nil {
+		return Criteria{}, errors.New("JSON invalide\u202f: null au lieu d'un objet")
+	}
+	for _, k := range slices.Sorted(maps.Keys(keys)) {
+		if !slices.Contains(CriteriaKeys, k) {
+			return Criteria{}, fmt.Errorf("clé %s inconnue du contrat %s (clés admises\u202f: %s)", quote(k), Version, strings.Join(CriteriaKeys, ", "))
+		}
+	}
+	var c Criteria
+	if err := decode(raw, &c); err != nil {
+		return Criteria{}, err
+	}
+	if err := c.Validate(); err != nil {
+		return Criteria{}, err
+	}
+	return c, nil
 }
 
 // DecodeDescription lit la réponse de `describe` et la valide.

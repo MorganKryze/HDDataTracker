@@ -133,7 +133,9 @@ func TestConnectorCheckExitCode(t *testing.T) {
 	for _, tc := range []struct{ name, criteria, want string }{
 		{"limite hors contrat", `{"limit":5000}`, "limit"},
 		{"clé inconnue", `{"limt":5}`, "limt"},
-		{"json illisible", `{"limit":`, "illisible"},
+		{"json coupé", `{"limit":`, "JSON incomplet"},
+		{"limite en texte", `{"limit":"5"}`, "champ limit"},
+		{"null", `null`, "null au lieu d'un objet"},
 	} {
 		t.Run("critères refusés, "+tc.name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "criteria.json")
@@ -144,7 +146,32 @@ func TestConnectorCheckExitCode(t *testing.T) {
 			if code == 0 || out != "" || !strings.Contains(errOut, tc.want) || !strings.HasPrefix(errOut, "Erreur : ") {
 				t.Fatalf("code %d\nstdout : %s\nstderr : %s", code, out, errOut)
 			}
+			assertFrench(t, out+errOut)
 		})
+	}
+
+	t.Run("fichier de critères absent", func(t *testing.T) {
+		missing := filepath.Join(t.TempDir(), "absent.json")
+		code, out, errOut := run("connector", "check", fakeConnector(t, t.TempDir(), "3"), "--criteria", missing)
+		if code != 1 || out != "" || !strings.Contains(errOut, "fichier introuvable") {
+			t.Fatalf("code %d\nstdout : %s\nstderr : %s", code, out, errOut)
+		}
+		assertFrench(t, out+errOut)
+	})
+}
+
+// assertFrench échoue si une sortie de la CLI contient un texte anglais venu de cobra, de pflag,
+// d'encoding/json ou du système.
+func assertFrench(t *testing.T, output string) {
+	t.Helper()
+	for _, english := range []string{
+		"unknown", "Usage:", "Flags:", "help for", "Did you mean", "Available Commands", "[flags]",
+		"[command]", "for more information", "Help about", "flag needs", "json:", "cannot", "unmarshal",
+		"no such file", "permission denied", "exec format error", "fork/exec", "invalid argument", "invalid character", "unexpected",
+	} {
+		if strings.Contains(output, english) {
+			t.Errorf("texte anglais %q dans la sortie :\n%s", english, output)
+		}
 	}
 }
 
