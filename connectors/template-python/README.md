@@ -40,13 +40,13 @@ La vérification lance chaque opération du contrat et dit en français, étape 
 
 ## Adapter
 
-Changer `NAME`, `VERSION` et `SHOP` en tête de `connector.py`. Le nom suit le format du contrat : minuscules, chiffres et tirets, 40 caractères au plus.
+Changer `NAME`, `VERSION` et `SHOP` en tête de `connector.py`. Le nom suit le format du contrat : minuscules, chiffres et tirets, 40 caractères au plus, sans tiret en tête ni deux tirets de suite.
 Remplacer ensuite `SAMPLES` par l'appel à la boutique dans `search` et `get`, et déclarer dans `CRITERIA` les seuls critères appliqués.
 
 ## Règles à garder
 
 - Rien de secret sur stderr : ni clé, ni jeton, ni valeur d'une variable d'environnement. Nommer la variable suffit (« MA_BOUTIQUE_API_KEY absente »).
-- Une clé se déclare dans `env` de `describe`. Le cœur ne transmet que les variables déclarées, et aucune à `describe`, qui doit répondre sans clé.
+- Une clé se déclare dans `env` de `describe`, sous le préfixe du connecteur : son nom en majuscules, tirets changés en tirets bas, suivi d'un tiret bas (`ma-boutique` déclare `MA_BOUTIQUE_API_KEY`). Une variable sans ce préfixe fait refuser le connecteur. Le cœur transmet les variables déclarées à `search` et `get`, aucune à `describe`, qui doit répondre sans clé. `PATH`, `HOME`, `TMPDIR`, `LANG` et `LC_ALL` passent toujours et ne se déclarent pas.
 - Les montants sont des entiers en centimes, jamais des flottants : `15900`, pas `159.0`. Une livraison inconnue s'écrit `null` (`None` en Python), distincte de `0` (gratuite).
 - Une annonce par ligne : `json.dumps(..., ensure_ascii=False)` puis un saut de ligne. Le modèle force l'UTF-8 sur stdin et stdout, quelle que soit la locale reçue.
 - Codes de sortie : 0 réussi, 1 erreur, 2 demande refusée, 3 annonce introuvable (`get` seulement), 4 limite de débit atteinte, 5 non configuré. Le code 3 ne sort que si la boutique dit que l'annonce n'existe plus ; une erreur réseau ou un délai dépassé sortent avec 1.
