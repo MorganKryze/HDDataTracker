@@ -465,3 +465,57 @@ func TestEveryListFieldRefusesAnOutsideValue(t *testing.T) {
 		})
 	}
 }
+
+// Chaque borne numérique ou de longueur admet sa valeur limite et refuse la suivante.
+func TestBoundsAdmitTheLimitAndRefuseTheNext(t *testing.T) {
+	const host = "https://shop.example/" // 21 octets
+	count := func(n int64) *int64 { return &n }
+	cases := []struct {
+		name string
+		err  func(t *testing.T) error
+		ok   bool
+	}{
+		{"url de 2048 octets", func(t *testing.T) error {
+			return listingWith(t, func(l *Listing) { l.URL = host + strings.Repeat("a", MaxURLBytes-len(host)) })
+		}, true},
+		// 1035 caractères seulement : seule la borne en octets refuse cette url.
+		{"url de 2049 octets", func(t *testing.T) error {
+			return listingWith(t, func(l *Listing) { l.URL = host + strings.Repeat("é", 1014) })
+		}, false},
+		{"titre de 500 caractères sur 1000 octets", func(t *testing.T) error {
+			return listingWith(t, func(l *Listing) { l.Title = strings.Repeat("é", MaxTitleRunes) })
+		}, true},
+		{"titre de 501 caractères", func(t *testing.T) error {
+			return listingWith(t, func(l *Listing) { l.Title = strings.Repeat("a", MaxTitleRunes+1) })
+		}, false},
+		{"feedback_count nul", func(t *testing.T) error {
+			return listingWith(t, func(l *Listing) { l.Seller.FeedbackCount = count(0) })
+		}, true},
+		{"feedback_count négatif", func(t *testing.T) error {
+			return listingWith(t, func(l *Listing) { l.Seller.FeedbackCount = count(-1) })
+		}, false},
+		{"capacity_gb au plafond", func(t *testing.T) error {
+			return listingWith(t, func(l *Listing) { l.CapacityGB = MaxCapacityGB })
+		}, true},
+		{"capacity_gb au-dessus du plafond", func(t *testing.T) error {
+			return listingWith(t, func(l *Listing) { l.CapacityGB = MaxCapacityGB + 1 })
+		}, false},
+		{"max_results nul", func(*testing.T) error {
+			return descriptionWith(func(d *Description) { d.Limits.MaxResults = 0 })
+		}, true},
+		{"max_results négatif", func(*testing.T) error {
+			return descriptionWith(func(d *Description) { d.Limits.MaxResults = -1 })
+		}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := c.err(t)
+			if c.ok && err != nil {
+				t.Errorf("valeur limite refusée : %v", err)
+			}
+			if !c.ok && err == nil {
+				t.Error("valeur hors borne acceptée")
+			}
+		})
+	}
+}
