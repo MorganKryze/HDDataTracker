@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"time"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -211,10 +212,50 @@ func decode(raw []byte, v any) error {
 	if !utf8.Valid(raw) {
 		return errors.New("UTF-8 invalide")
 	}
+	// Même remplacement pour un substitut isolé écrit en échappement (\ud800) : la règle de
+	// texte refuse les substituts, il faut donc les voir dans le JSON brut.
+	if hasLoneSurrogate(raw) {
+		return errors.New("substitut UTF-16 isolé dans un échappement \\u")
+	}
 	if err := json.Unmarshal(raw, v); err != nil {
 		return fmt.Errorf("JSON invalide\u202f: %w", err)
 	}
 	return nil
+}
+
+// hasLoneSurrogate dit si raw contient un échappement \uD800 à \uDFFF qui ne forme pas une paire
+// haut puis bas. Une barre oblique ne paraît qu'en échappement dans un JSON valide : pas besoin
+// de suivre les chaînes.
+func hasLoneSurrogate(raw []byte) bool {
+	for i := 0; i < len(raw); i++ {
+		if raw[i] != '\\' {
+			continue
+		}
+		r, ok := escapedRune(raw[i:])
+		if !ok {
+			i++ // autre échappement : l'octet échappé n'en ouvre pas un nouveau
+			continue
+		}
+		i += 5
+		if !utf16.IsSurrogate(r) {
+			continue
+		}
+		low, ok := escapedRune(raw[i+1:])
+		if !ok || utf16.DecodeRune(r, low) == unicode.ReplacementChar {
+			return true
+		}
+		i += 6
+	}
+	return false
+}
+
+// escapedRune lit un échappement \uXXXX au début de b.
+func escapedRune(b []byte) (rune, bool) {
+	if len(b) < 6 || b[0] != '\\' || b[1] != 'u' {
+		return 0, false
+	}
+	n, err := strconv.ParseUint(string(b[2:6]), 16, 16)
+	return rune(n), err == nil
 }
 
 // Validate applique les règles du contrat v1 à une annonce.

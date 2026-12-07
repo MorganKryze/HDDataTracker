@@ -60,6 +60,21 @@ func TestDecodeListingAcceptsMinimalAndFullLines(t *testing.T) {
 	if l.Title != "WD\u00a0Red 12\u202fTo" {
 		t.Fatalf("titre mal lu : %q", l.Title)
 	}
+
+	// Une paire de substituts complète est un seul caractère visible ; une barre oblique
+	// échappée suivie de « ud800 » n'est que du texte.
+	for raw, want := range map[string]string{
+		`WD\ud83d\udcbeRed`: "WD\U0001F4BERed",
+		`WD\\ud800Red`:      `WD\ud800Red`,
+	} {
+		l, err = DecodeListing([]byte(withTitle(raw)))
+		if err != nil {
+			t.Fatalf("titre %s refusé : %v", raw, err)
+		}
+		if l.Title != want {
+			t.Fatalf("titre %s mal lu : %q", raw, l.Title)
+		}
+	}
 }
 
 func TestDecodeListingRejectsBrokenLines(t *testing.T) {
@@ -102,6 +117,13 @@ func TestDecodeListingRejectsBrokenLines(t *testing.T) {
 		// L'octet invalide est la seule faute de la ligne : sans le contrôle UTF-8, encoding/json
 		// le remplacerait par U+FFFD et la ligne passerait.
 		{"octet 0xff dans le titre", withTitle("WD\xffRed")},
+		// encoding/json remplace un substitut isolé par U+FFFD sans erreur, et U+FFFD est visible.
+		{"substitut haut isolé en échappement", withTitle(`WD\ud800Red`)},
+		{"substitut bas isolé en échappement", withTitle(`WD\udc00Red`)},
+		{"substituts bas puis haut", withTitle(`WD\udc00\ud800Red`)},
+		{"substitut haut suivi d'un autre échappement", withTitle(`WD\ud800\u0041Red`)},
+		{"substitut haut en fin de texte", withTitle(`WD\ud800`)},
+		{"substitut isolé dans le vendeur", withField(`"seller":{"name":"ven\udfffdeur"}`)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
