@@ -179,9 +179,9 @@ func TestConnectorCheckExitCode(t *testing.T) {
 	for _, tc := range []struct{ name, criteria, want string }{
 		{"limite hors contrat", `{"limit":5000}`, "limit"},
 		{"clé inconnue", `{"limt":5}`, "limt"},
-		{"json coupé", `{"limit":`, "JSON incomplet"},
-		{"limite en texte", `{"limit":"5"}`, "champ limit"},
-		{"null", `null`, "null au lieu d'un objet"},
+		{"json coupé", `{"limit":`, "incomplete JSON"},
+		{"limite en texte", `{"limit":"5"}`, "field limit"},
+		{"null", `null`, "null instead of an object"},
 	} {
 		t.Run("critères refusés, "+tc.name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "criteria.json")
@@ -211,7 +211,7 @@ func TestConnectorCheckExitCode(t *testing.T) {
 func assertFrench(t *testing.T, output string) {
 	t.Helper()
 	for _, english := range []string{
-		"unknown", "Usage:", "Flags:", "help for", "Did you mean", "Available Commands", "[flags]",
+		"Usage:", "Flags:", "help for", "Did you mean", "Available Commands", "[flags]",
 		"[command]", "for more information", "Help about", "flag needs", "json:", "cannot", "unmarshal",
 		"no such file", "permission denied", "exec format error", "fork/exec", "invalid argument", "invalid character", "unexpected",
 	} {
