@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -186,6 +187,38 @@ func TestCheckStopsConnectorWhenContextCancelled(t *testing.T) {
 	}
 	if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
 		t.Fatalf("connecteur %d encore vivant après l'annulation : %v", pid, err)
+	}
+}
+
+// Un connecteur n'est pas fiable : il reçoit la variable qu'il déclare, jamais celles d'autrui, même
+// sous son propre préfixe.
+func TestCheckPassesOnlyDeclaredVariables(t *testing.T) {
+	t.Setenv("FAKE_KEY", "valeur-de-test")
+	t.Setenv("FAKE_UNDECLARED", "valeur-de-test")
+	t.Setenv("GITHUB_TOKEN", "valeur-de-test")
+	namesFile := filepath.Join(t.TempDir(), "env")
+	withEnv := strings.Replace(desc, `"limits"`, `"env":[{"name":"FAKE_KEY","required":true}],"limits"`, 1)
+	script := strings.Replace(conforming, "echo '"+desc+"'", "echo '"+withEnv+"'", 1)
+	script = strings.Replace(script, "  cat >/dev/null\n", "  cat >/dev/null; env | cut -d= -f1 >\""+namesFile+"\"\n", 1)
+	if !strings.Contains(script, namesFile) || !strings.Contains(script, "FAKE_KEY") {
+		t.Fatal("le script conforme n'a pas été modifié")
+	}
+
+	if r := Check(context.Background(), write(t, script), crit); !r.OK() {
+		t.Fatalf("connecteur refusé : %+v", r.Steps)
+	}
+	raw, err := os.ReadFile(namesFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Fields(string(raw))
+	if !slices.Contains(got, "FAKE_KEY") {
+		t.Fatalf("FAKE_KEY déclarée mais absente de l'environnement : %v", got)
+	}
+	for _, name := range []string{"FAKE_UNDECLARED", "GITHUB_TOKEN"} {
+		if slices.Contains(got, name) {
+			t.Fatalf("%s transmise sans être déclarée : %v", name, got)
+		}
 	}
 }
 
