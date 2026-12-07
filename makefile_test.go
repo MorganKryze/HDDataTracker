@@ -6,6 +6,7 @@ package hddatatracker
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -75,6 +76,26 @@ func TestCIRunsCheckTemplates(t *testing.T) {
 	}
 	if !strings.Contains(string(data), "- run: make check-templates\n") {
 		t.Error("la CI ne lance plus make check-templates : les modèles ne seraient plus vérifiés par la CLI")
+	}
+}
+
+// TestCIWorkflowsNeverRunTheRealProof reads every workflow: the real proof calls the eBay API with
+// the key, so it runs by hand only.
+func TestCIWorkflowsNeverRunTheRealProof(t *testing.T) {
+	files, err := filepath.Glob(".github/workflows/*")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no workflow found: %v", err)
+	}
+	for _, name := range files {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, banned := range []string{"test-real", "tags real", "tags=real"} {
+			if strings.Contains(string(data), banned) {
+				t.Errorf("%s holds %q: the real proof must never run in CI", name, banned)
+			}
+		}
 	}
 }
 
