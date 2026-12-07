@@ -31,7 +31,33 @@ Chaque boutique passe par un connecteur : un programme indépendant, écrit da
 
 ## Installer
 
-Aucune version n'est encore publiée : HDDataTracker se construit depuis les sources, comme ci-dessous.
+> [!NOTE]
+> Aucune version n'est encore publiée. En attendant la 0.1.0, installer avec Go ou construire depuis les sources (voir « Démarrage rapide »).
+
+### Binaire publié
+
+Chaque version publie sur [GitHub Releases](https://github.com/MorganKryze/HDDataTracker/releases) un binaire pour macOS et Linux, en amd64 et arm64, avec le fichier `SHA256SUMS`. Exemple pour la 0.1.0 sur un Mac Apple Silicon (remplacer `darwin-arm64` par `darwin-amd64`, `linux-amd64` ou `linux-arm64`) :
+
+```sh
+v=0.1.0; bin=hddatatracker-darwin-arm64
+curl -fsSLO "https://github.com/MorganKryze/HDDataTracker/releases/download/v$v/$bin"
+curl -fsSLO "https://github.com/MorganKryze/HDDataTracker/releases/download/v$v/SHA256SUMS"
+shasum -a 256 -c SHA256SUMS --ignore-missing
+chmod +x "$bin" && sudo mv "$bin" /usr/local/bin/hddatatracker
+hddatatracker version
+```
+
+`shasum` doit répondre `OK` : sinon, ne pas lancer le binaire. Chaque fichier porte aussi une attestation de provenance, vérifiable avec `gh attestation verify "$bin" --repo MorganKryze/HDDataTracker`.
+
+### Avec Go
+
+Il faut Go dans la version de `go.mod` :
+
+```sh
+go install github.com/MorganKryze/HDDataTracker/cmd/hddatatracker@latest
+```
+
+Le binaire est écrit dans `$(go env GOPATH)/bin`, et `hddatatracker version` affiche la version installée.
 
 ## Démarrage rapide
 
