@@ -2,6 +2,7 @@ package hub
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -80,5 +81,27 @@ func TestLoadNamesTheFaultyEntry(t *testing.T) {
 	_, err := Load(strings.NewReader(`{"version":1,"connectors":[` + entry + `,` + bad + `]}`))
 	if err == nil || !strings.Contains(err.Error(), "entrée 2") || !strings.Contains(err.Error(), `"autre"`) {
 		t.Errorf("erreur %v : attendu l'entrée 2 et son nom", err)
+	}
+}
+
+func TestRepositoryIndexListsEbay(t *testing.T) {
+	f, err := os.Open("../../hub/index.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	idx, err := Load(f)
+	if err != nil {
+		t.Fatalf("hub/index.json refusé : %v", err)
+	}
+	want := Entry{
+		Name:        "ebay",
+		Repo:        "https://github.com/MorganKryze/HDDataTracker",
+		Contract:    "1.0",
+		Shop:        "eBay France",
+		Description: "Annonces eBay France par l'API Browse officielle",
+	}
+	if !slices.Contains(idx.Connectors, want) {
+		t.Errorf("entrée ebay absente ou différente de %+v : %+v", want, idx.Connectors)
 	}
 }
