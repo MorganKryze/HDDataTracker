@@ -169,6 +169,10 @@ func TestDecodeListingRejectsBrokenLines(t *testing.T) {
 		{"sélecteur de texte après une lettre", withTitle(`WD\ufe0eRed`)},
 		{"sélecteur emoji en tête", withTitle(`\ufe0fWD Red`)},
 		{"sélecteur emoji après une marque", withTitle(`WD e\u0301\ufe0f`)},
+		// Toutes les marques comptent, pas seulement les non espaçantes (Mn).
+		{"sélecteur emoji après une marque englobante de touche", withTitle(`Lot de 1\u20e3\ufe0f`)},
+		{"sélecteur emoji après un cercle englobant", withTitle(`WD x\u20dd\ufe0f`)},
+		{"sélecteur emoji après une marque à chasse", withTitle(`WD a\u0903\ufe0f`)},
 		{"sélecteurs emoji répétés", withTitle(`WD \u2764\ufe0f\ufe0f`)},
 		// Une espace n'est pas un caractère visible : un sélecteur après elle reste invisible.
 		{"sélecteur emoji après une espace", withTitle(`WD \ufe0fRed`)},
