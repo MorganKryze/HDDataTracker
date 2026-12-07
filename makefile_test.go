@@ -1,5 +1,5 @@
-// Package hddatatracker n'a que ces tests : ils tiennent les recettes du Makefile que lancent la CI
-// et la release. Sans eux, une recette amputée passerait le portail en vert.
+// Package hddatatracker has only these tests: they hold the Makefile recipes that the CI and the
+// release run. Without them, a cut down recipe would pass the gate green.
 package hddatatracker
 
 import (
@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// recipe renvoie les commandes de la règle target, telles qu'écrites dans le Makefile.
+// recipe returns the commands of the rule target, as written in the Makefile.
 func recipe(t *testing.T, makefile, target string) []string {
 	t.Helper()
 	var cmds []string
@@ -25,7 +25,7 @@ func recipe(t *testing.T, makefile, target string) []string {
 		}
 	}
 	if !in {
-		t.Fatalf("règle %s absente du Makefile", target)
+		t.Fatalf("rule %s missing from the Makefile", target)
 	}
 	return cmds
 }
@@ -42,7 +42,7 @@ func TestCheckTemplatesChecksBothTemplates(t *testing.T) {
 		"./bin/hddatatracker connector check ./connectors/template-python/connector.py",
 	} {
 		if !slices.Contains(cmds, want) {
-			t.Errorf("check-templates ne lance plus %q ; recette :\n%s", want, strings.Join(cmds, "\n"))
+			t.Errorf("check-templates no longer runs %q; recipe:\n%s", want, strings.Join(cmds, "\n"))
 		}
 	}
 }
@@ -53,12 +53,12 @@ func TestCIRunsCheckTemplates(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(data), "- run: make check-templates\n") {
-		t.Error("la CI ne lance plus make check-templates : les modèles ne seraient plus vérifiés par la CLI")
+		t.Error("the CI no longer runs make check-templates: the CLI would no longer check the templates")
 	}
 }
 
-// TestDistInjectsVersion tient la recette dist aux quatre plateformes publiées et à l'injection de
-// la version : sans -X main.version, chaque binaire publié se dirait « dev ».
+// TestDistInjectsVersion holds the dist recipe to the four released platforms and to the version
+// stamp: without -X main.version, every released binary would call itself "dev".
 func TestDistInjectsVersion(t *testing.T) {
 	data, err := os.ReadFile("Makefile")
 	if err != nil {
@@ -66,18 +66,18 @@ func TestDistInjectsVersion(t *testing.T) {
 	}
 	makefile := string(data)
 	if !strings.Contains(makefile, "PLATFORMS := darwin/amd64 darwin/arm64 linux/amd64 linux/arm64\n") {
-		t.Error("PLATFORMS ne liste plus darwin et linux, en amd64 et arm64")
+		t.Error("PLATFORMS no longer lists darwin and linux, on amd64 and arm64")
 	}
 	cmds := strings.Join(recipe(t, makefile, "dist"), "\n")
 	for _, want := range []string{"-X main.version=$(VERSION)", "CGO_ENABLED=0", "-trimpath", "shasum -a 256 hddatatracker-* > SHA256SUMS"} {
 		if !strings.Contains(cmds, want) {
-			t.Errorf("la recette dist ne contient plus %q ; recette :\n%s", want, cmds)
+			t.Errorf("the dist recipe no longer contains %q; recipe:\n%s", want, cmds)
 		}
 	}
 }
 
-// TestReleaseBuildsWithMakeDist garde une seule recette de build : le workflow de release passe par
-// make dist et prend ses notes dans le CHANGELOG.
+// TestReleaseBuildsWithMakeDist keeps a single build recipe: the release workflow goes through
+// make dist and takes its notes from the CHANGELOG.
 func TestReleaseBuildsWithMakeDist(t *testing.T) {
 	data, err := os.ReadFile(".github/workflows/release.yml")
 	if err != nil {
@@ -91,7 +91,7 @@ func TestReleaseBuildsWithMakeDist(t *testing.T) {
 		"actions/attest-build-provenance@",
 	} {
 		if !strings.Contains(wf, want) {
-			t.Errorf("le workflow de release ne contient plus %q", want)
+			t.Errorf("the release workflow no longer contains %q", want)
 		}
 	}
 }
