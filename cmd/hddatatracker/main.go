@@ -121,7 +121,7 @@ func connectorCmd() *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			crit := contract.Criteria{Query: "NAS HDD", ShipTo: "FR", Limit: 5}
+			crit := contract.Criteria{Query: "NAS", ShipTo: "FR", Limit: 5}
 			if criteriaPath != "" {
 				var err error
 				if crit, err = readCriteria(criteriaPath); err != nil {
@@ -146,7 +146,7 @@ func connectorCmd() *cobra.Command {
 			return nil
 		},
 	}
-	check.Flags().StringVar(&criteriaPath, "criteria", "", "JSON criteria `file` (default: 5 \"NAS HDD\" listings shippable to France)")
+	check.Flags().StringVar(&criteriaPath, "criteria", "", "JSON criteria `file` (default: 5 \"NAS\" listings shippable to France)")
 	group.AddCommand(check)
 	return group
 }

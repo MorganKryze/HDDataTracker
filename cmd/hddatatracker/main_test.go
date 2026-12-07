@@ -112,7 +112,7 @@ func TestConnectorCheckExitCode(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(got) != `{"query":"NAS HDD","ship_to":"FR","limit":5}` {
+		if string(got) != `{"query":"NAS","ship_to":"FR","limit":5}` {
 			t.Fatalf("default criteria: %s", got)
 		}
 	})
