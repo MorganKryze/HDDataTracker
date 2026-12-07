@@ -92,16 +92,16 @@ func TestRepositoryIndexListsEbay(t *testing.T) {
 	defer f.Close()
 	idx, err := Load(f)
 	if err != nil {
-		t.Fatalf("hub/index.json refusé : %v", err)
+		t.Fatalf("hub/index.json refused: %v", err)
 	}
 	want := Entry{
 		Name:        "ebay",
 		Repo:        "https://github.com/MorganKryze/HDDataTracker",
 		Contract:    "1.0",
 		Shop:        "eBay France",
-		Description: "Annonces eBay France par l'API Browse officielle",
+		Description: "eBay France listings through the official Browse API",
 	}
 	if !slices.Contains(idx.Connectors, want) {
-		t.Errorf("entrée ebay absente ou différente de %+v : %+v", want, idx.Connectors)
+		t.Errorf("ebay entry missing or not %+v: %+v", want, idx.Connectors)
 	}
 }

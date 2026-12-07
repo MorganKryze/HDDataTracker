@@ -6,7 +6,7 @@
       "repo": "https://github.com/MorganKryze/HDDataTracker",
       "contract": "1.0",
       "shop": "eBay France",
-      "description": "Annonces eBay France par l'API Browse officielle"
+      "description": "eBay France listings through the official Browse API"
     }
   ]
 }
