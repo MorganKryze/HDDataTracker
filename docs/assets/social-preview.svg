@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <title>HDDataTracker : des disques durs de plusieurs boutiques, comparés au prix par To livraison comprise</title>
+  <style>
+    .sans { font-family: "IBM Plex Sans", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+    .mono { font-family: "IBM Plex Mono", Menlo, "DejaVu Sans Mono", monospace; }
+  </style>
+  <rect width="1280" height="640" fill="#FAFAF7"/>
+  <rect x="96" y="104" width="56" height="6" fill="#1F4FA8"/>
+  <text x="96" y="210" class="sans" font-size="76" font-weight="700" fill="#1B2230" letter-spacing="-1.5">HDDataTracker</text>
+  <text class="sans" font-size="31" fill="#1B2230">
+    <tspan x="96" y="282">Des disques durs de plusieurs boutiques,</tspan>
+    <tspan x="96" y="324">comparés au prix par To livraison comprise.</tspan>
+  </text>
+  <text class="sans" font-size="23" fill="#4A5262">
+    <tspan x="96" y="400">Une boutique, un connecteur : un programme</tspan>
+    <tspan x="96" y="433">dans n'importe quel langage, vérifié</tspan>
+    <tspan x="96" y="466">contre un contrat versionné.</tspan>
+  </text>
+  <g transform="translate(760 252)">
+    <rect width="424" height="250" rx="10" fill="#FFFFFF" stroke="#D9DBDF" stroke-width="1.5"/>
+    <text x="26" y="44" class="mono" font-size="17" fill="#4A5262">$ hddatatracker connector check</text>
+    <line x1="0" y1="66" x2="424" y2="66" stroke="#E6E7EA" stroke-width="1.5"/>
+    <text class="mono" font-size="18" fill="#1B2230">
+      <tspan x="26" y="102">describe</tspan><tspan x="240" y="102" fill="#1F4FA8" font-weight="700">OK</tspan>
+      <tspan x="26" y="132">search</tspan><tspan x="240" y="132" fill="#1F4FA8" font-weight="700">OK</tspan>
+      <tspan x="26" y="162">get</tspan><tspan x="240" y="162" fill="#1F4FA8" font-weight="700">OK</tspan>
+      <tspan x="26" y="192">get id inconnu</tspan><tspan x="240" y="192" fill="#1F4FA8" font-weight="700">OK</tspan>
+    </text>
+    <text x="26" y="228" class="mono" font-size="18" fill="#1B2230">Verdict : <tspan font-weight="700" fill="#1F4FA8">conforme au contrat 1.0</tspan></text>
+  </g>
+  <line x1="96" y1="550" x2="1184" y2="550" stroke="#D9DBDF" stroke-width="1.5"/>
+  <text x="96" y="590" class="sans" font-size="20" fill="#4A5262">Go · contrat des connecteurs 1.0 · MIT</text>
+  <text x="1184" y="590" text-anchor="end" class="sans" font-size="20" fill="#4A5262">github.com/MorganKryze/HDDataTracker</text>
+</svg>
