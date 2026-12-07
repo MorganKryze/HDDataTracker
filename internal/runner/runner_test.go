@@ -446,3 +446,18 @@ func TestGet(t *testing.T) {
 		}
 	}
 }
+
+// Les bornes de production sont celles que le contrat annonce aux auteurs de connecteurs : les
+// relever doit faire rougir un test, pas passer inaperçu.
+func TestDefaultLimitsMatchTheContract(t *testing.T) {
+	cases := map[string]struct{ got, want Limits }{
+		"describe": {DescribeLimits, Limits{Timeout: 10 * time.Second, MaxLineBytes: 64 << 10, MaxOutputBytes: 64 << 10, MaxListings: 1, MaxStderrBytes: 8 << 10}},
+		"search":   {SearchLimits, Limits{Timeout: 60 * time.Second, MaxLineBytes: 64 << 10, MaxOutputBytes: 8 << 20, MaxListings: 1000, MaxStderrBytes: 8 << 10}},
+		"get":      {GetLimits, Limits{Timeout: 20 * time.Second, MaxLineBytes: 64 << 10, MaxOutputBytes: 64 << 10, MaxListings: 1, MaxStderrBytes: 8 << 10}},
+	}
+	for op, c := range cases {
+		if c.got != c.want {
+			t.Errorf("bornes de %s : %+v, attendu %+v", op, c.got, c.want)
+		}
+	}
+}
