@@ -652,6 +652,38 @@ func TestEbayErrorMessageIsCutAt200Characters(t *testing.T) {
 	}
 }
 
+func TestEbayErrorNeverQuotesTheWholeBody(t *testing.T) {
+	const marker = "MARQUEUR-HORS-MESSAGE"
+	structured, err := json.Marshal(map[string]any{"errors": []map[string]any{
+		{"errorId": 12002, "domain": marker, "category": marker, "longMessage": marker, "message": "panne"},
+		{"errorId": 12003, "message": marker},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		body []byte
+		want string
+	}{
+		{"liste errors", structured, "12002"},
+		{"page HTML", []byte("<html><body>" + marker + "</body></html>"), "500"},
+		{"JSON sans errors", []byte(`{"detail":"` + marker + `"}`), "500"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := ebayError(t, c.body)
+			code, _, errOut := call(t, f.cfg, "search", `{"query":"12TB NAS"}`)
+			if code != contract.ExitError || !strings.Contains(errOut, c.want) {
+				t.Errorf("code %d, stderr %q ; attendu %d et %q", code, errOut, contract.ExitError, c.want)
+			}
+			if strings.Contains(errOut, marker) {
+				t.Errorf("stderr cite le corps hors du premier message : %q", errOut)
+			}
+		})
+	}
+}
+
 func TestBadInputExitsTwo(t *testing.T) {
 	oversize := `{"query":"12TB NAS"}` + strings.Repeat(" ", maxInput+1-len(`{"query":"12TB NAS"}`))
 	cases := []struct {
