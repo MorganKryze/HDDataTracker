@@ -14,9 +14,10 @@ import (
 	"unicode/utf8"
 )
 
-// config porte ce qui touche au monde extérieur. Les adresses eBay sont fixées dans
-// defaultConfig : aucune variable d'environnement ne les change, sans quoi les identifiants
-// pourraient partir ailleurs. Seuls les tests en donnent d'autres.
+// config holds what touches the outside world. The eBay addresses are fixed in defaultConfig, and
+// in the normal build no environment variable changes them: otherwise the credentials could go
+// elsewhere. Tests give other addresses, and so does the demo build (tag ebaydemo), which reads
+// EBAY_DEMO_BASE_URL and accepts only http://127.0.0.1:<port> (endpoints_demo.go).
 type config struct {
 	getenv        func(string) string
 	tokenURL      string
