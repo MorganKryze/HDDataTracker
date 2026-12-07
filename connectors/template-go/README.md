@@ -36,7 +36,7 @@ La dernière commande n'écrit rien sur stdout et sort avec le code 3.
 hddatatracker connector check ./template-go
 ```
 
-La vérification lance chaque opération du contrat et dit en français, étape par étape, ce qui respecte le contrat et ce qui ne le respecte pas.
+La vérification lance les opérations du contrat dans l’ordre et s’arrête à la première étape ratée, dont elle donne la raison en français.
 
 ## Sortir le dossier du dépôt
 

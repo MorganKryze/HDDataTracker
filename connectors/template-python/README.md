@@ -36,7 +36,7 @@ Depuis la racine du dépôt :
 hddatatracker connector check ./connectors/template-python/connector.py
 ```
 
-La vérification lance chaque opération du contrat et dit en français, étape par étape, ce qui respecte le contrat et ce qui ne le respecte pas. Elle lance le fichier lui-même : il doit rester exécutable (`chmod +x connector.py`, et `git update-index --chmod=+x connector.py` une fois suivi par git).
+La vérification lance les opérations du contrat dans l’ordre et s’arrête à la première étape ratée, dont elle donne la raison en français. Elle lance le fichier lui-même : il doit rester exécutable (`chmod +x connector.py`, et `git update-index --chmod=+x connector.py` une fois suivi par git).
 
 ## Adapter
 
