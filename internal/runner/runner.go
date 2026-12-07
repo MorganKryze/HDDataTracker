@@ -53,7 +53,7 @@ func (e *ExitError) Error() string {
 	}
 	if e.Stderr != "" {
 		// %q échappe les caractères de contrôle : stderr vient d'un programme non fiable.
-		msg += fmt.Sprintf(" : %q", e.Stderr)
+		msg += fmt.Sprintf("\u202f: %q", e.Stderr)
 	}
 	return msg
 }
@@ -125,7 +125,7 @@ func Describe(ctx context.Context, path string, lim Limits) (contract.Descriptio
 	}
 	d, err := contract.DecodeDescription(out)
 	if err != nil {
-		return contract.Description{}, fmt.Errorf("describe : %w : %w", ErrProtocol, err)
+		return contract.Description{}, fmt.Errorf("describe\u202f: %w\u202f: %w", ErrProtocol, err)
 	}
 	return d, nil
 }
@@ -134,11 +134,11 @@ func Describe(ctx context.Context, path string, lim Limits) (contract.Descriptio
 // sortie trop longue ou code non nul ; l'erreur dit alors que le résultat est incomplet.
 func Search(ctx context.Context, c Connector, crit contract.Criteria, lim Limits) (SearchResult, error) {
 	if err := crit.Validate(); err != nil {
-		return SearchResult{}, fmt.Errorf("critères refusés : %w", err)
+		return SearchResult{}, fmt.Errorf("critères refusés\u202f: %w", err)
 	}
 	input, err := json.Marshal(crit)
 	if err != nil {
-		return SearchResult{}, fmt.Errorf("critères illisibles : %w", err)
+		return SearchResult{}, fmt.Errorf("critères illisibles\u202f: %w", err)
 	}
 	return collect(ctx, c, "search", input, lim)
 }
@@ -148,7 +148,7 @@ func Search(ctx context.Context, c Connector, crit contract.Criteria, lim Limits
 func Get(ctx context.Context, c Connector, id string, lim Limits) (contract.Listing, error) {
 	input, err := json.Marshal(contract.GetRequest{ID: id})
 	if err != nil {
-		return contract.Listing{}, fmt.Errorf("id illisible : %w", err)
+		return contract.Listing{}, fmt.Errorf("id illisible\u202f: %w", err)
 	}
 	res, err := collect(ctx, c, "get", input, lim)
 	if err != nil {
@@ -156,15 +156,15 @@ func Get(ctx context.Context, c Connector, id string, lim Limits) (contract.List
 	}
 	if len(res.Rejected) > 0 {
 		r := res.Rejected[0]
-		return contract.Listing{}, fmt.Errorf("get : %w : ligne %d écartée, %s", ErrProtocol, r.Line, r.Reason)
+		return contract.Listing{}, fmt.Errorf("get\u202f: %w\u202f: ligne %d écartée, %s", ErrProtocol, r.Line, r.Reason)
 	}
 	if len(res.Listings) == 0 {
-		return contract.Listing{}, fmt.Errorf("get : %w : aucune annonce rendue", ErrProtocol)
+		return contract.Listing{}, fmt.Errorf("get\u202f: %w\u202f: aucune annonce rendue", ErrProtocol)
 	}
 	if l := res.Listings[0]; l.ID == id {
 		return l, nil
 	}
-	return contract.Listing{}, fmt.Errorf("get : %w : l'annonce rendue porte un autre id", ErrProtocol)
+	return contract.Listing{}, fmt.Errorf("get\u202f: %w\u202f: l'annonce rendue porte un autre id", ErrProtocol)
 }
 
 // collect lance op et valide chaque ligne de stdout comme une annonce.
@@ -227,10 +227,10 @@ func run(ctx context.Context, c Connector, op string, input []byte, lim Limits, 
 	cmd.WaitDelay = time.Second
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return "", fmt.Errorf("%s : %w", op, err)
+		return "", fmt.Errorf("%s\u202f: %w", op, err)
 	}
 	if err := cmd.Start(); err != nil {
-		return "", fmt.Errorf("%s : lancement impossible : %w", op, err)
+		return "", fmt.Errorf("%s\u202f: lancement impossible\u202f: %w", op, err)
 	}
 
 	limited, readErr := readLines(stdout, lim, onLine)
@@ -244,22 +244,22 @@ func run(ctx context.Context, c Connector, op string, input []byte, lim Limits, 
 
 	switch {
 	case readErr != nil:
-		return out, fmt.Errorf("%s : lecture de stdout : %w", op, readErr)
+		return out, fmt.Errorf("%s\u202f: lecture de stdout\u202f: %w", op, readErr)
 	case limited:
-		return out, fmt.Errorf("%s : %w", op, ErrOutputLimit)
+		return out, fmt.Errorf("%s\u202f: %w", op, ErrOutputLimit)
 	case waitErr == nil:
 		return out, nil
 	case ctx.Err() != nil:
 		if cause := context.Cause(ctx); !errors.Is(cause, ErrTimeout) {
 			return out, cause
 		}
-		return out, fmt.Errorf("%s : %w après %s", op, ErrTimeout, lim.Timeout)
+		return out, fmt.Errorf("%s\u202f: %w après %s", op, ErrTimeout, lim.Timeout)
 	}
 	var ee *exec.ExitError
 	if errors.As(waitErr, &ee) {
 		return out, &ExitError{Code: ee.ExitCode(), Stderr: out}
 	}
-	return out, fmt.Errorf("%s : %w", op, waitErr)
+	return out, fmt.Errorf("%s\u202f: %w", op, waitErr)
 }
 
 // readLines lit stdout ligne à ligne dans les bornes de lim. Une ligne trop longue est lue
@@ -317,4 +317,4 @@ func (c *capped) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (c *capped) String() string { return strings.ToValidUTF8(string(c.buf), "�") }
+func (c *capped) String() string { return strings.ToValidUTF8(string(c.buf), "\uFFFD") }
