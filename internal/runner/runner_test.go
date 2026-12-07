@@ -48,9 +48,11 @@ func fake(t *testing.T, body string) Connector {
 	return Connector{Path: path}
 }
 
-// testLimits sont des bornes petites pour que chaque test reste rapide.
+// testLimits sont des bornes petites pour que chaque test reste rapide. Le délai reste large :
+// sous charge, macOS met parfois plus de 2 s à lancer un script, et seuls les tests de délai
+// fixent le leur.
 func testLimits() Limits {
-	return Limits{Timeout: 2 * time.Second, MaxLineBytes: 4096, MaxOutputBytes: 64 << 10, MaxListings: 10, MaxStderrBytes: 256}
+	return Limits{Timeout: 10 * time.Second, MaxLineBytes: 4096, MaxOutputBytes: 64 << 10, MaxListings: 10, MaxStderrBytes: 256}
 }
 
 func readFile(t *testing.T, c Connector, name string) string {
@@ -238,16 +240,20 @@ func TestSearchStopsEndlessRejectedLines(t *testing.T) {
 	}
 }
 
+// timeoutUnderTest est le délai des tests qui le mesurent. Il laisse au script le temps d'écrire
+// sa première annonce : sous charge, macOS met plus de 1,5 s à le lancer.
+const timeoutUnderTest = 5 * time.Second
+
 func TestSearchTimeoutKillsProcessGroup(t *testing.T) {
 	c := fake(t, `echo "$L1"; sleep 30 & echo $! > "$DIR/pid"; wait`)
 	lim := testLimits()
-	lim.Timeout = 1500 * time.Millisecond
+	lim.Timeout = timeoutUnderTest
 	start := time.Now()
 	res, err := Search(context.Background(), c, contract.Criteria{}, lim)
 	if !errors.Is(err, ErrTimeout) {
 		t.Fatalf("erreur attendue ErrTimeout, reçue %v", err)
 	}
-	if d := time.Since(start); d > 6*time.Second {
+	if d := time.Since(start); d > timeoutUnderTest+4500*time.Millisecond {
 		t.Fatalf("retour trop lent : %s", d)
 	}
 	if len(res.Listings) != 1 || res.Listings[0].ID != "a-1" {
@@ -289,7 +295,7 @@ func TestTimeoutWithGrandchildOutsideGroup(t *testing.T) {
 				}
 			})
 			lim := testLimits()
-			lim.Timeout = 1500 * time.Millisecond
+			lim.Timeout = timeoutUnderTest
 			type result struct {
 				res SearchResult
 				err error
@@ -307,8 +313,8 @@ func TestTimeoutWithGrandchildOutsideGroup(t *testing.T) {
 				if len(r.res.Listings) != 1 || r.res.Listings[0].ID != "a-1" {
 					t.Fatalf("annonce lue avant le délai perdue : %+v", r.res.Listings)
 				}
-			case <-time.After(6 * time.Second):
-				t.Fatal("recherche toujours bloquée 6 s après le lancement")
+			case <-time.After(timeoutUnderTest + 4500*time.Millisecond):
+				t.Fatalf("recherche toujours bloquée %s après le lancement", timeoutUnderTest+4500*time.Millisecond)
 			}
 		})
 	}
