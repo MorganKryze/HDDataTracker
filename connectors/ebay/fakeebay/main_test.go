@@ -280,7 +280,9 @@ func demoEnv(extra ...string) []string {
 	return append(env, extra...)
 }
 
-// goBuild builds the package named in args into dir/out and returns the binary path.
+// goBuild builds the package named in args into dir/out and returns the binary path. VCS stamping
+// is off: in a tree owned by another user (a container runner), git refuses to read it and the
+// build fails.
 func goBuild(t *testing.T, dir, out string, args ...string) string {
 	t.Helper()
 	goBin, err := exec.LookPath("go")
@@ -288,7 +290,7 @@ func goBuild(t *testing.T, dir, out string, args ...string) string {
 		t.Fatalf("go not found: the demo cannot be checked: %v", err)
 	}
 	path := filepath.Join(dir, out)
-	cmd := exec.Command(goBin, append([]string{"build", "-o", path}, args...)...)
+	cmd := exec.Command(goBin, append([]string{"build", "-buildvcs=false", "-o", path}, args...)...)
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("go build %v: %v\n%s", args, err, b)
 	}
