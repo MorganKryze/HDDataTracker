@@ -78,7 +78,7 @@ type Limits struct {
 	Timeout        time.Duration
 	MaxLineBytes   int
 	MaxOutputBytes int64
-	MaxListings    int
+	MaxListings    int // borne aussi le nombre de lignes écartées
 	MaxStderrBytes int
 }
 
@@ -174,20 +174,25 @@ func Get(ctx context.Context, c Connector, id string, lim Limits) (contract.List
 func collect(ctx context.Context, c Connector, op string, input []byte, lim Limits) (SearchResult, error) {
 	var res SearchResult
 	seen := map[string]int{}
-	reject := func(n int, reason string) { res.Rejected = append(res.Rejected, Rejection{Line: n, Reason: reason}) }
+	// Les lignes écartées ont la même borne que les annonces : sans elle, 8 Mio de lignes courtes
+	// donneraient des millions de Rejection. Au-delà, le connecteur est arrêté et le résultat tronqué.
+	reject := func(n int, reason string) bool {
+		if len(res.Rejected) == lim.MaxListings {
+			return false
+		}
+		res.Rejected = append(res.Rejected, Rejection{Line: n, Reason: reason})
+		return true
+	}
 	stderr, err := run(ctx, c, op, input, lim, func(n int, line []byte, tooLong bool) bool {
 		if tooLong {
-			reject(n, fmt.Sprintf("ligne de plus de %d octets", lim.MaxLineBytes))
-			return true
+			return reject(n, fmt.Sprintf("ligne de plus de %d octets", lim.MaxLineBytes))
 		}
 		l, err := contract.DecodeListing(line)
 		if err != nil {
-			reject(n, err.Error())
-			return true
+			return reject(n, err.Error())
 		}
 		if first, ok := seen[l.ID]; ok {
-			reject(n, fmt.Sprintf("id déjà reçu à la ligne %d", first))
-			return true
+			return reject(n, fmt.Sprintf("id déjà reçu à la ligne %d", first))
 		}
 		if len(res.Listings) == lim.MaxListings {
 			return false

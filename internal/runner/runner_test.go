@@ -196,6 +196,26 @@ done`)
 	}
 }
 
+func TestSearchStopsEndlessRejectedLines(t *testing.T) {
+	c := fake(t, `echo "$L1"; while :; do echo x; done`)
+	lim := testLimits()
+	lim.Timeout = 30 * time.Second
+	start := time.Now()
+	res, err := Search(context.Background(), c, contract.Criteria{}, lim)
+	if !errors.Is(err, ErrOutputLimit) || !res.Truncated {
+		t.Fatalf("erreur attendue ErrOutputLimit et tronqué, reçue %v, tronqué %v", err, res.Truncated)
+	}
+	if len(res.Rejected) != lim.MaxListings {
+		t.Fatalf("lignes écartées gardées : %d, attendu %d", len(res.Rejected), lim.MaxListings)
+	}
+	if len(res.Listings) != 1 || res.Listings[0].ID != "a-1" {
+		t.Fatalf("annonce lue avant l'arrêt perdue : %+v", res.Listings)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("arrêt trop lent : %s", d)
+	}
+}
+
 func TestSearchTimeoutKillsProcessGroup(t *testing.T) {
 	c := fake(t, `echo "$L1"; sleep 30 & echo $! > "$DIR/pid"; wait`)
 	lim := testLimits()
