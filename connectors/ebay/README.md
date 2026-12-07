@@ -1,126 +1,126 @@
-# Connecteur eBay France
+# eBay France connector
 
-Ce connecteur cherche des annonces sur eBay France par l'API officielle Browse (`EBAY_FR`) et écrit les annonces au format du [contrat des connecteurs v1](../../docs/contract.md).
-Il demande un jeton à eBay à chaque exécution, le garde en mémoire et ne l'écrit nulle part.
-Prix et livraison sont en centimes ; une livraison qu'eBay ne chiffre pas reste inconnue (`null`), distincte d'une livraison gratuite.
-Il n'écrit que des annonces que le contrat accepte et dit sur stderr pourquoi il écarte les autres.
+This connector searches eBay France listings through the official Browse API (`EBAY_FR`) and writes them in the format of the [v1 connector contract](../../docs/contract.md).
+It requests a token from eBay on every run, keeps it in memory and never writes it anywhere.
+Price and shipping are in cents; shipping that eBay does not price stays unknown (`null`), which is not the same as free shipping.
+It writes only listings the contract accepts, and says on stderr why it skips the others.
 
-## Créer la clé
+## Create the key
 
-1. Ouvrir un compte développeur sur [developer.ebay.com](https://developer.ebay.com).
-2. Dans « Application Keys », créer le jeu de clés **Production**.
-3. eBay demande alors de s'abonner aux notifications de suppression de compte, ou d'en être exempté. Choisir l'exemption : le connecteur n'émet aucun pseudo de vendeur, donc le cœur ne garde aucune donnée d'utilisateur eBay.
-4. Mettre l'App ID dans `EBAY_CLIENT_ID` et le Cert ID dans `EBAY_CLIENT_SECRET`, dans l'environnement du shell :
+1. Open a developer account on [developer.ebay.com](https://developer.ebay.com).
+2. Under "Application Keys", create the **Production** keyset.
+3. eBay then asks you to subscribe to account deletion notifications or to be exempted. Choose the exemption: the connector writes no seller name, so the core keeps no eBay user data.
+4. Put the App ID in `EBAY_CLIENT_ID` and the Cert ID in `EBAY_CLIENT_SECRET`, in the shell environment:
 
 ```sh
 export EBAY_CLIENT_ID=...
 export EBAY_CLIENT_SECRET=...
 ```
 
-Les deux valeurs ne vont jamais dans le dépôt. Le connecteur ne les écrit ni sur stderr, ni dans un message d'erreur : il nomme la variable qui manque, sans sa valeur.
+Neither value ever goes into the repository. The connector does not write them to stderr or into an error message: it names the missing variable, without its value.
 
-## Construire
+## Build
 
-Depuis la racine du dépôt :
+From the repository root:
 
 ```sh
 make build
 ```
 
-Le connecteur est écrit dans `bin/ebay`, à côté de `bin/hddatatracker`. Les tests tournent sans réseau ni clé, sur des réponses d'exemple :
+The connector is written to `bin/ebay`, next to `bin/hddatatracker`. The tests run with no network and no key, on sample responses:
 
 ```sh
 go test ./connectors/ebay
 ```
 
-## Vérifier
+## Check
 
 ```sh
 ./bin/hddatatracker connector check ./bin/ebay
 ```
 
-La vérification appelle eBay pour de vrai : la clé doit être dans l'environnement. Sans elle, `search` sort avec le code 5 et la vérification échoue.
+The check calls eBay for real, so the key must be in the environment. Without it, `search` exits with code 5 and the check fails.
 
-## Essayer sans clé
+## Try it without a key
 
-eBay met au moins un jour à activer un compte développeur. En attendant, un faux eBay local fait tourner le connecteur de bout en bout :
+eBay takes at least a day to activate a developer account. Until then, a local fake eBay runs the connector end to end:
 
 ```sh
 make ebay-demo
 ```
 
-La cible construit le connecteur avec le tag `ebaydemo` dans `bin/ebay-demo`, puis lance `fakeebay` (`connectors/ebay/fakeebay`), qui écoute sur 127.0.0.1 seulement. `fakeebay` exécute `connector check` sur `bin/ebay-demo`, puis s'arrête. La vérification doit conclure « conforme ».
+The target builds the connector with the `ebaydemo` tag into `bin/ebay-demo`, then starts `fakeebay` (`connectors/ebay/fakeebay`), which listens on 127.0.0.1 only. `fakeebay` runs `connector check` on `bin/ebay-demo`, then stops. The check must end with a conforming verdict.
 
-Le faux eBay accepte tout identifiant non vide. Il sert toujours les mêmes vingt annonces de disques NAS, quels que soient les critères : WD Red Plus, IronWolf Pro, Exos, Ultrastar et N300, dont deux SMR (WD60EFAX, WD40EFAX), deux sans frais de port connus et un lot de quatre. Pour lancer une recherche à la main :
+The fake eBay accepts any non-empty credentials. It always serves the same twenty NAS drive listings, whatever the criteria: WD Red Plus, IronWolf Pro, Exos, Ultrastar and N300, including two SMR drives (WD60EFAX, WD40EFAX), two with no known shipping cost and one lot of four. To run a search by hand:
 
 ```sh
 echo '{"query":"NAS"}' | ./bin/fakeebay ./bin/ebay-demo search
 ```
 
-Le build `ebaydemo` envoie toujours l'identifiant `demo` et le secret `demo`. Il ne lit jamais `EBAY_CLIENT_ID` ni `EBAY_CLIENT_SECRET` et ne les déclare pas : une vraie clé exportée dans le shell ne part pas vers le faux eBay. Seul ce build lit `EBAY_DEMO_BASE_URL`, et il n'accepte que `http://127.0.0.1:<port>` : toute autre adresse donne le code 2. `bin/ebay` ignore cette variable et n'appelle que l'API eBay. `go test ./connectors/ebay/fakeebay` refait ce parcours, en CI aussi.
+The `ebaydemo` build always sends the id `demo` and the secret `demo`. It never reads `EBAY_CLIENT_ID` or `EBAY_CLIENT_SECRET` and does not declare them, so a real key exported in the shell does not go to the fake eBay. Only this build reads `EBAY_DEMO_BASE_URL`, and it accepts only `http://127.0.0.1:<port>`: any other address gives code 2. `bin/ebay` ignores this variable and calls only the eBay API. `go test ./connectors/ebay/fakeebay` replays this run, in CI too.
 
-Ce mode ne prouve rien sur la vraie API : seule l'épreuve réelle `make test-real` le fait.
+This mode proves nothing about the real API: only the real proof, `make test-real`, does.
 
-## Critères
+## Criteria
 
-| Critère | Effet |
+| Criterion | Effect |
 | --- | --- |
-| `query` | mots-clés de la recherche ; obligatoire, eBay refuse une recherche sans mots-clés (code 2) |
-| `conditions` | états eBay demandés, d'après la table ci-dessous ; sans ce critère, tous les états de la table |
-| `max_price` | prix maximum, en euros seulement (une autre devise donne le code 2) |
-| `ship_to` | pays de livraison, `FR` par défaut |
-| `limit` | nombre d'annonces écrites, 200 par défaut, 1 000 au plus |
+| `query` | search keywords; required, since eBay refuses a search without keywords (code 2) |
+| `conditions` | eBay conditions requested, per the table below; without it, every condition in the table |
+| `max_price` | maximum price, in euros only (another currency gives code 2) |
+| `ship_to` | shipping country, `FR` by default |
+| `limit` | number of listings written, 200 by default, 1,000 at most |
 
-`capacity_gb_min`, `capacity_gb_max`, `form_factor`, `interface`, `class` et `brands` ne sont pas envoyés à eBay : le connecteur les ignore.
+`capacity_gb_min`, `capacity_gb_max`, `form_factor`, `interface`, `class` and `brands` are not sent to eBay: the connector ignores them.
 
-## États
+## Conditions
 
-| État eBay (`conditionId`) | État écrit |
+| eBay condition (`conditionId`) | Condition written |
 | --- | --- |
-| Neuf (1000) | `new` |
-| Neuf autre (1500), Neuf avec défauts (1750) | `used` |
-| Reconditionné (2000, 2010, 2020, 2030, 2500) | `refurbished` |
-| Comme neuf (2750), Occasion (3000), Très bon état (4000), Bon état (5000), État acceptable (6000) | `used` |
-| Pour pièces ou ne fonctionne pas (7000) | jamais demandé, jamais écrit |
-| tout autre code | `unknown` |
+| New (1000) | `new` |
+| New other (1500), New with defects (1750) | `used` |
+| Refurbished (2000, 2010, 2020, 2030, 2500) | `refurbished` |
+| Like new (2750), Used (3000), Very good (4000), Good (5000), Acceptable (6000) | `used` |
+| For parts or not working (7000) | never requested, never written |
+| any other code | `unknown` |
 
-« Neuf autre » et « Neuf avec défauts » comptent comme occasion : le disque a été déballé, parfois monté.
+"New other" and "New with defects" count as used: the drive was unboxed, sometimes mounted.
 
-## Limites d'appels
+## Call limits
 
-Un compte eBay a droit à 5 000 appels par jour sur l'API Browse.
+An eBay account gets 5,000 calls a day on the Browse API.
 
-- Une recherche coûte un jeton, plus une page par tranche de 200 annonces (une page de plus au maximum, pour compenser les annonces écartées).
-- Une lecture par id (`get`) coûte un jeton plus un appel.
-- Un refus pour débit (429) donne le code 4, sans nouvelle tentative.
+- A search costs one token plus one page per 200 listings (at most one extra page, to make up for skipped listings).
+- A read by id (`get`) costs one token plus one call.
+- A rate refusal (429) gives code 4, with no retry.
 
-Une recherche s'arrête après 50 s, une lecture après 15 s.
+A search stops after 50 s, a read after 15 s.
 
-## Codes de sortie
+## Exit codes
 
-| Code | Sens |
+| Code | Meaning |
 | --- | --- |
-| 0 | réussi |
-| 1 | erreur : réseau, délai dépassé, réponse eBay inattendue, redirection |
-| 2 | demande refusée : opération inconnue, JSON illisible, `query` vide, `max_price` hors euros |
-| 3 | annonce introuvable (`get` seulement) |
-| 4 | eBay limite les appels (429) |
-| 5 | non configuré : `EBAY_CLIENT_ID` ou `EBAY_CLIENT_SECRET` absente, ou clé refusée par eBay |
+| 0 | success |
+| 1 | error: network, timeout, unexpected eBay response, redirect |
+| 2 | bad request: unknown operation, unreadable JSON, empty `query`, `max_price` not in euros |
+| 3 | listing not found (`get` only) |
+| 4 | eBay is limiting calls (429) |
+| 5 | not configured: `EBAY_CLIENT_ID` or `EBAY_CLIENT_SECRET` missing, or key refused by eBay |
 
-## Variables transmises
+## Variables passed on
 
-Le cœur ne transmet au connecteur que les deux variables qu'il déclare, `EBAY_CLIENT_ID` et `EBAY_CLIENT_SECRET`, plus `PATH`, `HOME`, `TMPDIR`, `LANG` et `LC_ALL`. `HTTPS_PROXY` n'est pas transmise : derrière un proxy, le connecteur n'atteint pas eBay.
+The core passes the connector only the two variables it declares, `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET`, plus `PATH`, `HOME`, `TMPDIR`, `LANG` and `LC_ALL`. `HTTPS_PROXY` is not passed on: behind a proxy, the connector cannot reach eBay.
 
-## Limites connues
+## Known limits
 
-- Les annonces à variantes (plusieurs capacités ou états sous une même annonce) sont écartées : leur prix est celui d'une seule variante, le prix au To serait faux.
-- Aucune catégorie eBay n'est imposée : câbles, boîtiers et adaptateurs peuvent sortir parmi les annonces.
-- Le connecteur ne vérifie pas qu'un autre connecteur déclare des variables au même préfixe : ce refus des préfixes chevauchants revient à l'installation, dans le cœur.
+- Listings with variants (several capacities or conditions under one listing) are skipped: their price is that of a single variant, so the price per TB would be wrong.
+- No eBay category is imposed: cables, enclosures and adapters can show up among the listings.
+- The connector does not check whether another connector declares variables with the same prefix: refusing overlapping prefixes is up to the core, at install time.
 
-## Épreuve réelle
+## Real proof
 
 ```sh
 make test-real
 ```
 
-L'épreuve se lance à la main, jamais en CI. Elle cherche « 12TB NAS » livrable en France (`testdata/real-criteria.json`, 50 annonces), vérifie chaque ligne avec le contrat, lit la première annonce par son id, puis lance `connector check` avec les mêmes critères. Sans clé, elle s'arrête avant tout appel avec le code 2 et ne montre que la longueur des deux variables.
+The proof runs by hand, never in CI. It searches "12TB NAS" deliverable to France (`testdata/real-criteria.json`, 50 listings), checks each line against the contract, reads the first listing by its id, then runs `connector check` with the same criteria. Without a key, it stops before any call with code 2 and shows only the length of the two variables.
