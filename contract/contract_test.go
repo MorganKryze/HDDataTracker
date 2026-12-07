@@ -73,7 +73,7 @@ func TestDecodeListingAcceptsMinimalAndFullLines(t *testing.T) {
 	// Une paire de substituts complète est un seul caractère visible ; une barre oblique
 	// échappée suivie de « ud800 » n'est que du texte.
 	// Un port explicite et un nom de domaine en punycode restent des adresses https valides.
-	for _, u := range []string{`https://shop.example:8443/itm/1`, `https://xn--bcher-kva.example/itm/1`} {
+	for _, u := range []string{`https://shop.example:8443/itm/1`, `https://shop.example:65535/itm/1`, `https://xn--bcher-kva.example/itm/1`} {
 		if _, err := DecodeListing([]byte(withURL(u))); err != nil {
 			t.Errorf("url %s refusée : %v", u, err)
 		}
@@ -130,6 +130,7 @@ func TestDecodeListingRejectsBrokenLines(t *testing.T) {
 		{"url avec un hôte trompeur en userinfo", withURL(`https://www.ebay.fr@evil.example/itm/1`)},
 		{"url avec un secret en userinfo", withURL(`https://user:token123@shop.example/itm/1`)},
 		{"url au port 0", withURL(`https://shop.example:0/x`)},
+		{"url au port 65536", withURL(`https://shop.example:65536/x`)},
 		{"url au port 99999", withURL(`https://shop.example:99999/x`)},
 		{"url à point idéographique", withURL(`https://www.ebay.fr\u3002evil.example/itm/1`)},
 		{"url à point pleine chasse", withURL(`https://www.ebay.fr\uff0eevil.example/itm/1`)},
