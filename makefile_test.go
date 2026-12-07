@@ -1,5 +1,5 @@
-// Package hddatatracker n'a que ce test : il tient la cible check-templates du Makefile, que la CI
-// lance, aux deux modèles. Sans lui, une recette amputée d'un modèle passerait le portail en vert.
+// Package hddatatracker n'a que ces tests : ils tiennent les recettes du Makefile que lancent la CI
+// et la release. Sans eux, une recette amputée passerait le portail en vert.
 package hddatatracker
 
 import (
@@ -54,5 +54,44 @@ func TestCIRunsCheckTemplates(t *testing.T) {
 	}
 	if !strings.Contains(string(data), "- run: make check-templates\n") {
 		t.Error("la CI ne lance plus make check-templates : les modèles ne seraient plus vérifiés par la CLI")
+	}
+}
+
+// TestDistInjectsVersion tient la recette dist aux quatre plateformes publiées et à l'injection de
+// la version : sans -X main.version, chaque binaire publié se dirait « dev ».
+func TestDistInjectsVersion(t *testing.T) {
+	data, err := os.ReadFile("Makefile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	makefile := string(data)
+	if !strings.Contains(makefile, "PLATFORMS := darwin/amd64 darwin/arm64 linux/amd64 linux/arm64\n") {
+		t.Error("PLATFORMS ne liste plus darwin et linux, en amd64 et arm64")
+	}
+	cmds := strings.Join(recipe(t, makefile, "dist"), "\n")
+	for _, want := range []string{"-X main.version=$(VERSION)", "CGO_ENABLED=0", "-trimpath", "shasum -a 256 hddatatracker-* > SHA256SUMS"} {
+		if !strings.Contains(cmds, want) {
+			t.Errorf("la recette dist ne contient plus %q ; recette :\n%s", want, cmds)
+		}
+	}
+}
+
+// TestReleaseBuildsWithMakeDist garde une seule recette de build : le workflow de release passe par
+// make dist et prend ses notes dans le CHANGELOG.
+func TestReleaseBuildsWithMakeDist(t *testing.T) {
+	data, err := os.ReadFile(".github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf := string(data)
+	for _, want := range []string{
+		`make dist VERSION="${TAG#v}"`,
+		`go run ./scripts/release-notes "${TAG#v}"`,
+		"--notes-file release/notes.md",
+		"actions/attest-build-provenance@",
+	} {
+		if !strings.Contains(wf, want) {
+			t.Errorf("le workflow de release ne contient plus %q", want)
+		}
 	}
 }
