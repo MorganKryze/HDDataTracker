@@ -181,7 +181,9 @@ def read_json(stdin: TextIO) -> object:
         raise BadInput(f"entrée de plus de {MAX_INPUT} caractères")
     try:
         return json.loads(raw)
-    except json.JSONDecodeError as e:
+    # ValueError couvre JSONDecodeError et l'entier de plus de 4300 chiffres ; RecursionError,
+    # l'imbrication trop profonde. Sans eux, la trace Python sortirait avec le code 1.
+    except (ValueError, RecursionError) as e:
         raise BadInput(f"JSON illisible sur stdin ({e})") from None
 
 

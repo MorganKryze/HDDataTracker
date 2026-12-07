@@ -137,6 +137,10 @@ class TemplateTest(unittest.TestCase):
             ("opération inconnue", "delete", "{}", "opération inconnue"),
             ("recherche non JSON", "search", "pas du json", "JSON illisible"),
             ("lecture non JSON", "get", '{"id":', "JSON illisible"),
+            # Python refuse de convertir un entier de plus de 4300 chiffres (ValueError) et de
+            # descendre dans un JSON trop imbriqué (RecursionError) : deux entrées illisibles.
+            ("entier trop long", "search", '{"limit":' + "9" * 5000 + "}", "JSON illisible"),
+            ("imbrication trop profonde", "search", "[" * 200_000, "JSON illisible"),
             ("critères hors objet", "search", "[]", "objet JSON"),
             ("limite hors bornes", "search", '{"limit":5000}', "limit"),
             ("limite négative", "search", '{"limit":-1}', "limit"),
