@@ -49,6 +49,25 @@ func TestCheckTemplatesChecksBothTemplates(t *testing.T) {
 	}
 }
 
+// TestEbayDemoChecksTheDemoBuildAgainstTheFakeServer tient la recette de make ebay-demo : le
+// connecteur au tag ebaydemo, vérifié par la CLI derrière le faux eBay, avec des identifiants
+// factices posés dans la commande, jamais ceux de l'environnement.
+func TestEbayDemoChecksTheDemoBuildAgainstTheFakeServer(t *testing.T) {
+	data, err := os.ReadFile("Makefile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmds := recipe(t, string(data), "ebay-demo")
+	want := []string{
+		"go build -tags ebaydemo -o bin/ebay-demo ./connectors/ebay",
+		"go build -o bin/fakeebay ./connectors/ebay/fakeebay",
+		"EBAY_CLIENT_ID=demo EBAY_CLIENT_SECRET=demo ./bin/fakeebay ./bin/hddatatracker connector check ./bin/ebay-demo",
+	}
+	if !slices.Equal(cmds, want) {
+		t.Errorf("recette de ebay-demo :\n%s\nattendu :\n%s", strings.Join(cmds, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 func TestCIRunsCheckTemplates(t *testing.T) {
 	data, err := os.ReadFile(".github/workflows/ci.yml")
 	if err != nil {
