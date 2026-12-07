@@ -2,8 +2,11 @@ package contract
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
+	"unicode"
+	"unicode/utf8"
 )
 
 // minimalLine ne porte que les champs obligatoires d'une annonce.
@@ -623,4 +626,49 @@ func TestReasonsNameTheFieldAndTheAdmittedRange(t *testing.T) {
 			t.Errorf("raison sans %q : %v", c.want, err)
 		}
 	}
+}
+
+// Ce que DecodeListing accepte d'une ligne quelconque respecte la règle de texte et pointe vers
+// une adresse https : la sortie d'un connecteur ne peut rien faire passer d'autre.
+func FuzzDecodeListing(f *testing.F) {
+	f.Add([]byte(minimalLine))
+	f.Add([]byte(fullLine))
+	f.Add([]byte(withTitle(`WD Red \u2764\ufe0f`)))
+	f.Add([]byte(withField(`"seller":{"name":"vendeur\u3164"}`)))
+	f.Add([]byte(withURL(`https://www.ebay.fr@evil.example/itm/1`)))
+	f.Fuzz(func(t *testing.T, line []byte) {
+		l, err := DecodeListing(line)
+		if err != nil {
+			return
+		}
+		texts := []string{l.ID, l.Title, l.URL, l.ConditionText, l.Brand, l.Model}
+		if l.Seller != nil {
+			texts = append(texts, l.Seller.Name)
+		}
+		for _, v := range texts {
+			if !utf8.ValidString(v) {
+				t.Fatalf("texte en UTF-8 invalide accepté : %q", v)
+			}
+			prev := rune(-1)
+			for _, r := range v {
+				hidden := unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp, unicode.Co, unicode.Cs) ||
+					unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) || unicode.Is(unicode.Noncharacter_Code_Point, r)
+				lonelySelector := unicode.Is(unicode.Variation_Selector, r) &&
+					(r != 0xFE0F || prev < 0 || unicode.Is(unicode.M, prev))
+				if hidden || lonelySelector {
+					t.Fatalf("caractère U+%04X accepté dans %q", r, v)
+				}
+				prev = r
+			}
+		}
+		u, err := url.Parse(l.URL)
+		if err != nil || u.Scheme != "https" || u.User != nil || u.Hostname() == "" {
+			t.Fatalf("url acceptée hors https absolu : %q", l.URL)
+		}
+		for _, r := range u.Hostname() {
+			if r >= utf8.RuneSelf {
+				t.Fatalf("hôte non ASCII accepté : %q", l.URL)
+			}
+		}
+	})
 }
