@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"slices"
 	"strings"
 	"testing"
 
@@ -108,6 +109,33 @@ func TestSearchAppliesCriteria(t *testing.T) {
 	}
 	if got := searchListings(t, `{"max_price":{"amount":20000,"currency":"USD"}}`); len(got) != 0 {
 		t.Errorf("un prix maximum dans une autre devise garde %d annonces", len(got))
+	}
+}
+
+// ids rend les ids des annonces, dans l'ordre de la sortie.
+func ids(listings []contract.Listing) []string {
+	out := []string{}
+	for _, l := range listings {
+		out = append(out, l.ID)
+	}
+	return out
+}
+
+func TestSearchStopsAtLimit(t *testing.T) {
+	cases := []struct {
+		criteria string
+		want     []string
+	}{
+		{`{"limit":1}`, []string{"exemple-1"}},
+		{`{"limit":2}`, []string{"exemple-1", "exemple-2"}},
+		{`{"limit":3}`, []string{"exemple-1", "exemple-2", "exemple-3"}},
+		// La limite compte les annonces écrites, pas celles que les critères écartent.
+		{`{"capacity_gb_min":12000,"limit":1}`, []string{"exemple-2"}},
+	}
+	for _, c := range cases {
+		if got := ids(searchListings(t, c.criteria)); !slices.Equal(got, c.want) {
+			t.Errorf("%s : %v, attendu %v", c.criteria, got, c.want)
+		}
 	}
 }
 
