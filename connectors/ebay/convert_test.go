@@ -73,6 +73,17 @@ func TestToListing(t *testing.T) {
 				t.Errorf("état %s, livraison %+v ; attendu refurbished et nil", l.Condition, l.Shipping)
 			}
 		}},
+		{"price in GBP and shipping in USD", itemWith(func(it *ebayItem) {
+			it.Price = &ebayAmount{Value: "120.00", Currency: "GBP"}
+			it.ShippingOptions = []shippingOption{{ShippingCostType: "FIXED", ShippingCost: &ebayAmount{Value: "5.00", Currency: "USD"}}}
+		}), func(t *testing.T, l contract.Listing) {
+			if l.Price != (contract.Money{Amount: 12000, Currency: "GBP"}) {
+				t.Errorf("price %+v, expected 12000 GBP as eBay gave it", l.Price)
+			}
+			if l.Shipping == nil || *l.Shipping != (contract.Money{Amount: 500, Currency: "USD"}) {
+				t.Errorf("shipping %+v, expected 500 USD as eBay gave it", l.Shipping)
+			}
+		}},
 		{"sans option de livraison", baseItem(), func(t *testing.T, l contract.Listing) {
 			if l.Shipping != nil {
 				t.Errorf("livraison %+v, attendu nil", l.Shipping)
